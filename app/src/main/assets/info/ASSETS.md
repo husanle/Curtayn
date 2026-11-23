@@ -1,5 +1,9 @@
 # 素材来源与署名
 
+## Duo 个人分支补充
+
+原有胶卷真实参考与可用缩略图继续复用。新增五个机身控制区和 SD 卡图片由 ImageGen 独立生成，不是官方产品界面；新增快门声由代码合成，不是真机录音。个人试用包中的 13 个本地 LUT 由用户提供，来源身份及再分发授权未核验；机型参考外观不代表真实机型的色彩认证。本次未将该分支或个人安装包向 GitHub 发布。
+
 ## 胶卷、照片和重绘
 
 选卷资料按品牌、型号、版次和片幅核对。照片以 Wikimedia Commons 的有许可文件为主，型号与片幅同时参考厂商资料。应用里的「实拍与来源」展示对应的照片、署名和出处。选卷缩略图采用 ImageGen 统一角度、光线和背景。实拍图通常调整尺寸、裁取相应胶卷或转换为 WebP。 [逐卷来源与许可](app/src/main/assets/films/catalog.tsv) · [首发四卷和图标](app/src/main/assets/licenses/ASSETS.md) · [Foma 官方目录](https://www.foma.cz/en/catalogue-bw-film-324)

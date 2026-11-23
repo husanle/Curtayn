@@ -7,13 +7,14 @@ android {
     namespace = "com.filmritual.camera"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.filmritual.camera"
+        applicationId = "com.filmritual.camera.duo"
         minSdk = 30
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.3.9"
+        versionCode = 14
+        versionName = "0.4.0-duo.1"
     }
     buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     androidResources { noCompress += "wav" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -21,6 +22,12 @@ android {
     }
 }
 kotlin { jvmToolchain(17) }
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "2048m"
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    systemProperty("sun.net.client.defaultConnectTimeout", "30000")
+    systemProperty("sun.net.client.defaultReadTimeout", "60000")
+}
 dependencies {
     val cameraX = "1.5.3"
     implementation("androidx.camera:camera-camera2:$cameraX")
@@ -33,4 +40,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

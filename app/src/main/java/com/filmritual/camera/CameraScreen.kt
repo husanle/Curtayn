@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -58,18 +59,20 @@ internal val mono = FontFamily.Monospace
 
 @Composable
 fun CameraScreen(app: MainActivity) {
+    if (!app.entered) { MediaShelf(app); return }
     var settings by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var original by remember { mutableStateOf<Film?>(null) }
-    BackHandler(app.picker != null || settings || info || original != null) {
-        when { info -> info = false; original != null -> original = null; settings -> settings = false; else -> app.cancelPicker() }
+    BackHandler {
+        when { info -> info = false; original != null -> original = null; settings -> settings = false;
+            app.digitalPicker -> app.showDigitalPicker(false); app.picker != null -> app.cancelPicker(); else -> app.returnToMedia() }
     }
     val scheme = darkColorScheme(primary = brass, onPrimary = ink, background = ink, onBackground = paper,
         surface = deck, onSurface = paper, outline = line, secondary = muted)
     val textures = rememberBodyTextures()
     MaterialTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(ink)) {
-            CameraBody(app.shutter.finish, textures, Modifier.matchParentSize())
+            CameraBody(app.bodyFinish, textures, Modifier.matchParentSize())
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 4.dp)) {
                 Row(Modifier.fillMaxWidth().padding(start = 3.dp, end = 3.dp, top = 5.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -77,20 +80,26 @@ fun CameraScreen(app: MainActivity) {
                         Modifier.size(34.dp).clip(shape).background(colorResource(R.color.curtayn_steel_background)))
                     Spacer(Modifier.width(9.dp))
                     FilmText(stringResource(R.string.app_name), Modifier.weight(1f), color = Color(0xffe0eaf0),
-                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .65.sp)
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Control("介质", app::returnToMedia, enabled = !app.busy)
+                    Spacer(Modifier.width(5.dp))
                     Control("Info", { info = true }, selected = info)
                     Spacer(Modifier.width(5.dp))
                     Control("设置", { settings = true }, selected = settings)
                 }
                 Viewfinder(app, textures, Modifier.weight(1f))
-                if (app.picker != null) FilmDeck(app) { original = it } else {
-                    ShootingDeck(app, textures)
+                when {
+                    app.picker != null -> FilmDeck(app) { original = it }
+                    app.digitalPicker -> DigitalLookDeck(app)
+                    app.medium == RecordingMedium.FILM -> ShootingDeck(app, textures)
+                    else -> DirectShootingDeck(app)
                 }
             }
         }
         if (settings) SettingsDialog(app) { settings = false }
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
+        ImportResultDialog(app)
     }
 }
 
@@ -102,26 +111,33 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
     LaunchedEffect(focusCount) { if (focusCount > 0) { delay(780); focus = null } }
     LaunchedEffect(app.flash) { if (app.flash > 0) { flash = true; delay(85); flash = false } }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val lip = 2.dp
-        val opening = minOf(maxWidth - lip * 2, (maxHeight - lip * 2) * .75f)
+        val instant = app.medium == RecordingMedium.INSTANT
+        val opening = if (instant) minOf(maxWidth / 1.08f, maxHeight / (1f / .75f + .19f))
+            else minOf(maxWidth - 4.dp, (maxHeight - 4.dp) * .75f)
+        val lip = if (instant) opening * .04f else 2.dp
+        val printBottom = if (instant) opening * .11f else 0.dp
         val glass = RoundedCornerShape(5.dp)
         if (opening > 0.dp) {
-            Box(Modifier.size(opening + lip * 2, opening / .75f + lip * 2)
-                .viewfinderBezel(app.shutter.finish, textures).padding(lip)) {
+            val bezel = if (instant) Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xfff7f4eb))
+                else Modifier.viewfinderBezel(app.bodyFinish, textures)
+            Box(Modifier.size(opening + lip * 2, opening / .75f + lip * 2 + printBottom)
+                .then(bezel).padding(start = lip, top = lip, end = lip, bottom = lip + printBottom)) {
                 Box(Modifier.fillMaxSize().clip(glass).background(Color(0xff070809))) {
                     AndroidView(factory = { app.preview }, modifier = Modifier.matchParentSize())
                     if (app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
                     val spot = if (app.camera.ready && app.camera.metering != MeteringStatus.SYSTEM && app.meteringMode == MeteringMode.SPOT) {
                         MeteringMode.SPOT.zones(app.meteringSpot, 1).first()
                     } else null
-                    FinderOverlay(app.finder, app.camera.exposure, focus, spot, Modifier.matchParentSize().pointerInput(app) {
+                    val touchOverlay = Modifier.matchParentSize().pointerInput(app) {
                         detectTapGestures { point ->
                             if (app.camera.ready) { focus = point; focusCount++; app.focus(point.x, point.y) }
                         }
-                    })
+                    }
+                    if (app.medium == RecordingMedium.SD) DigitalFinderOverlay(app.digitalCamera, focus, spot, touchOverlay)
+                    else FinderOverlay(app.finder, app.camera.exposure, focus, spot, touchOverlay)
                     Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Badge(app.finder.style)
+                        Badge(when (app.medium) { RecordingMedium.FILM -> app.finder.style; RecordingMedium.INSTANT -> "INSTANT"; RecordingMedium.SD -> app.digitalCamera.title })
                         Badge((app.camera.current?.let { it.toString() + " mm EQ" } ?: "AUTO") + if (app.compatibleZoom) " · Z" else "")
                     }
                     Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) { MeteringControl(app) }
@@ -220,9 +236,9 @@ private fun FinderOverlay(finder: Finder, exposure: Exposure, focus: Offset?, sp
 }
 
 @Composable
-private fun LensBar(app: MainActivity) {
+internal fun LensBar(app: MainActivity) {
     val focalLengths = app.camera.available.sorted()
-    val enabled = app.roll.phase != Phase.CAPTURING
+    val enabled = !app.busy
     if (focalLengths.size > 3) {
         var choosing by remember { mutableStateOf(false) }
         Box {
@@ -311,15 +327,9 @@ private fun IsoDialog(app: MainActivity, dismiss: () -> Unit) {
 
 @Composable
 private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
-    val prepared = app.tiles[film.key]
-    val image by produceState<android.graphics.Bitmap?>(null, film.image) {
-        value = withContext(Dispatchers.IO) {
-            film.image?.let { path -> runCatching { app.assets.open(path).use { BitmapFactory.decodeStream(it) } }.getOrNull() }
-        }
-    }
-    val bitmap = prepared ?: image
     Box(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap.asImageBitmap(), app.text(film.label + " · " + film.format), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        val artwork = app.filmArtwork(film)
+        if (artwork != null) AssetArt(artwork, app.text(film.label + " · " + film.format), Modifier.fillMaxSize(), ContentScale.Fit)
         else FilmText(film.label, color = paper, fontSize = 10.sp, modifier = Modifier.padding(5.dp))
     }
 }
@@ -329,14 +339,16 @@ private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
     val current = app.picker ?: return
     var brand by remember { mutableStateOf(current.brand) }
     val shown = if (brand == "全部") app.films else app.films.filter { it.brand == brand }
+    val groups = shown.groupBy { app.metadata(it)?.group ?: it.key }.values.toList()
+    var versions by remember { mutableStateOf<List<Film>?>(null) }
     val cards = rememberLazyListState()
     LaunchedEffect(brand, app.films) {
-        if (shown.isNotEmpty()) cards.scrollToItem(shown.indexOf(current).coerceAtLeast(0))
+        if (groups.isNotEmpty()) cards.scrollToItem(groups.indexOfFirst { current in it }.coerceAtLeast(0))
     }
     Column(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 8.dp).clip(shape).background(deck).border(1.dp, line, shape).padding(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FilmText("胶卷", color = paper, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            Engraving(shown.size.toString() + " 卷", muted, 10)
+            FilmText(if (app.medium == RecordingMedium.INSTANT) "相纸" else "胶卷", color = paper, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Engraving(groups.size.toString(), muted, 10)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -345,26 +357,49 @@ private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
             }
         }
         LazyRow(state = cards, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(shown, key = Film::key) { film ->
-                val selected = film == current
+            items(groups, key = { group -> app.metadata(group.first())?.group ?: group.first().key }) { group ->
+                val film = group.firstOrNull { it == current } ?: group.first()
+                val selected = current in group
                 Column(Modifier.width(97.dp).clip(shape).background(ink).border(if (selected) 2.dp else 1.dp,
-                    if (selected) brass else line, shape).clickable(role = Role.Button) { app.inspectFilm(film) }.padding(5.dp)) {
+                    if (selected) brass else line, shape).clickable(enabled = group.any { app.metadata(it)?.needsAdapter != true }, role = Role.Button) {
+                        if (group.size > 1) versions = group else app.inspectFilm(film)
+                    }.padding(5.dp)) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(film.label, color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
-                    FilmText(film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
+                    FilmText(if (group.size > 1) "${group.size}" + app.text(" 个版本") else app.metadata(film)?.let { if (it.needsAdapter) "需要输入适配" else "本地预设" } ?: film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
             }
         }
         FilmText(current.label, color = paper, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
             modifier = Modifier.padding(top = 7.dp))
-        FilmText(current.type + " · " + current.format + " · " + current.iso + " · " + current.badge,
+        FilmText(app.metadata(current)?.input ?: (current.type + " · " + current.format + " · " + current.iso + " · " + current.badge),
             color = muted, fontSize = 10.sp)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Control("实拍与来源", { onOriginal(current) })
             Spacer(Modifier.weight(1f))
             Control("取消", app::cancelPicker)
-            Control(if (current == app.roll.film) "保留此卷" else "装卷", app::load, selected = true)
+            Control(if (current == app.activeFilm) "保留此卷" else if (app.medium == RecordingMedium.INSTANT) "装相纸" else "装卷", app::load, selected = true)
+        }
+        Spacer(Modifier.height(8.dp))
+        ImportActions(app)
+    }
+    versions?.let { candidates ->
+        Dialog({ versions = null }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).clip(shape).background(deck).padding(16.dp)) {
+                FilmText("选择版本", color = paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(candidates, key = Film::key) { candidate ->
+                        TextButton({ app.inspectFilm(candidate); versions = null }, enabled = app.metadata(candidate)?.needsAdapter != true) {
+                            Column(Modifier.fillMaxWidth()) {
+                                FilmText(candidate.label, color = paper, fontSize = 13.sp)
+                                FilmText(app.metadata(candidate)?.input.orEmpty(), color = muted, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+                TextButton({ versions = null }) { FilmText("返回") }
+            }
         }
     }
 }
@@ -383,10 +418,11 @@ private fun ReferenceDialog(app: MainActivity, film: Film, dismiss: () -> Unit) 
             bitmap?.let { Image(it.asImageBitmap(), app.text("胶卷或包装实拍"), Modifier.fillMaxWidth().heightIn(max = 290.dp)
                 .padding(vertical = 7.dp), contentScale = ContentScale.Fit) }
             FilmText(film.credit, color = muted, fontSize = 12.sp)
-            FilmText(if (bitmap == null) "查看厂商资料" else "抽屉封面为实拍参考重绘。", color = muted, fontSize = 11.sp)
+            app.metadata(film)?.let { FilmText(it.input, color = muted, fontSize = 12.sp) }
+            FilmText(if (bitmap == null) "查看厂商资料" else "以真实胶卷和包装为参考。", color = muted, fontSize = 11.sp)
             if (film.look != null) FilmText("使用独立制作的近似色彩曲线。", color = muted, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ app.openSource(film) }) { FilmText("来源页面") }
+                TextButton({ app.openSource(film) }, enabled = film.source.isNotBlank()) { FilmText("来源页面") }
                 TextButton(dismiss) { FilmText("返回") }
             }
         }
@@ -395,6 +431,7 @@ private fun ReferenceDialog(app: MainActivity, film: Film, dismiss: () -> Unit) 
 
 @Composable
 private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
+    if (app.medium != RecordingMedium.FILM) { DirectSettingsDialog(app, dismiss); return }
     var category by remember { mutableIntStateOf(0) }
     Dialog(dismiss) {
         Column(Modifier.clip(shape).background(deck).padding(14.dp)) {
@@ -504,8 +541,8 @@ private fun Badge(label: String, color: Color = paper) {
 @Composable
 internal fun Control(label: String, click: () -> Unit, selected: Boolean = false, enabled: Boolean = true) {
     val style = RoundedCornerShape(6.dp)
-    Box(Modifier.clip(style).background(if (selected) brass else deck).border(1.dp, if (selected) brass else line, style)
-        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 9.dp, vertical = 7.dp)) {
+    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (selected) brass else deck).border(1.dp, if (selected) brass else line, style)
+        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         Engraving(label, if (selected) ink else if (enabled) paper else muted, 11)
     }
 }

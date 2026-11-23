@@ -1,0 +1,71 @@
+package com.filmritual.camera
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performScrollToNode
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "zh-rCN-w360dp-h760dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MediaShelfUiTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun mediumComesBeforeCameraAndDoesNotRequestCameraPermissionOnShelf() {
+        compose.runOnIdle { compose.activity.chooseLanguage(LanguageChoice.CHINESE) }
+        compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
+        compose.onNodeWithText("选择记录介质").assertIsDisplayed()
+        compose.onNodeWithText("胶片", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("拍立得", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("SD 卡", useUnmergedTree = true).assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 15000) {
+            compose.onAllNodesWithContentDescription("SD 卡", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        screenshot("media-shelf")
+        compose.onNodeWithText("SD 卡", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("选择数码相机").assertIsDisplayed()
+        compose.onNodeWithText("RICOH GR III").assertIsDisplayed()
+        compose.onNodeWithText("Leica M9").assertIsDisplayed()
+        compose.onNodeWithText("选择记录介质").assertDoesNotExist()
+        compose.waitUntil(timeoutMillis = 15000) {
+            compose.onAllNodesWithContentDescription("Leica M9 · 相机控制区", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        screenshot("digital-shelf")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("FUJIFILM X100VI"))
+        compose.waitUntil(timeoutMillis = 15000) {
+            compose.onAllNodesWithContentDescription("FUJIFILM X100VI · 相机控制区", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("FUJIFILM X100VI · 相机控制区", useUnmergedTree = true).assertIsDisplayed()
+        screenshot("digital-shelf-lower")
+        compose.onNodeWithText("返回").performClick()
+        compose.onNodeWithText("胶片", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("选择胶片相机").assertIsDisplayed()
+        screenshot("film-shelf")
+    }
+
+    private fun screenshot(name: String) {
+        val target = File("build/duo-ui/$name.png").apply { parentFile?.mkdirs() }
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(image))
+                target.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } finally { image.recycle() }
+        }
+    }
+}

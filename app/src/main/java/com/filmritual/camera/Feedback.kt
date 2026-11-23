@@ -74,6 +74,20 @@ class Feedback(context: Context) {
         if (audio) play(shutter.recording ?: shutter.name, 1f, 1f, shutter.clicks, shutter.ordinal)
     }
 
+    /** Independently synthesized references; these are not recordings of the pictured cameras. */
+    fun direct(medium: RecordingMedium, camera: DigitalCamera, haptics: Boolean, audio: Boolean) {
+        if (haptics) pulse(if (medium == RecordingMedium.SD && camera == DigitalCamera.EOS5D2) Stroke.MIRROR else Stroke.CURTAIN)
+        if (!audio) return
+        val clicks = when {
+            medium == RecordingMedium.INSTANT -> listOf(Click(0, 760, .62), Click(30, 460, .38), Click(83, 280, .22))
+            camera == DigitalCamera.GR3 -> listOf(Click(0, 1330, .38), Click(10, 890, .22))
+            camera == DigitalCamera.M9 -> listOf(Click(0, 810, .6), Click(24, 490, .38))
+            camera == DigitalCamera.EOS5D2 -> listOf(Click(0, 560, .73), Click(34, 320, .55), Click(67, 810, .20))
+            else -> listOf(Click(0, 1580, .34), Click(9, 1130, .16))
+        }
+        play("duo-${medium.name}-${camera.name}", .85f, 1f, clicks, camera.ordinal + 70)
+    }
+
     private fun play(name: String, volume: Float, pitch: Float, clicks: List<Click>, seed: Int) {
         if (closed) return
         output.execute {

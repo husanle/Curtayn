@@ -1,5 +1,11 @@
 # 素材来源与署名
 
+## Duo 个人分支补充
+
+此分支沿用原有胶卷真实参考与可用的重绘缩略图。新增的 GR III、M9、EOS 5D II、X100VI 和即显控制区，以及 SD 卡图片，由 ImageGen 独立生成；它们是参考外观，不是官方产品界面。新增快门声音由代码合成，不是真机录音。
+
+`app/src/main/assets/duo/looks.json` 记录了 13 个用户提供的本地 LUT、文件哈希与输入说明。这些预设的来源身份及再分发授权未核验，当前分支和安装包仅供用户本地个人试用，未向 GitHub 发布。其他素材的原许可与署名仍按下文保留。
+
 ## 胶卷、照片和重绘
 
 选卷资料按品牌、型号、版次和片幅核对。照片以 Wikimedia Commons 的有许可文件为主，型号与片幅同时参考厂商资料。应用里的「实拍与来源」展示对应的照片、署名和出处。选卷缩略图采用 ImageGen 统一角度、光线和背景。实拍图通常调整尺寸、裁取相应胶卷或转换为 WebP。 [逐卷来源与许可](app/src/main/assets/films/catalog.tsv) · [首发四卷和图标](app/src/main/assets/licenses/ASSETS.md) · [Foma 官方目录](https://www.foma.cz/en/catalogue-bw-film-324)

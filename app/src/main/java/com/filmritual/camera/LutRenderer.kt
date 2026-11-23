@@ -22,12 +22,12 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import kotlin.random.Random
 
-class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int, Throwable) -> Unit, private val onFrame: (Int) -> Unit) {
+class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, Throwable) -> Unit, private val onFrame: (Int) -> Unit) {
     private val worker = HandlerThread("film-color").apply { start() }
     private val handler = Handler(worker.looper)
     private val executor = Executor { handler.post(it) }
     private val outputs = linkedMapOf<SurfaceOutput, Pair<Int, EGLSurface>>()
-    private val textures = mutableMapOf<Film, Int>()
+    private val textures = linkedMapOf<Film, Int>()
     private val inputMatrix = FloatArray(16)
     private val outputMatrix = FloatArray(16)
     private val identity = FloatArray(16).apply { android.opengl.Matrix.setIdentityM(this, 0) }
@@ -189,6 +189,9 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
         val seed = ++grainSeed
         val max = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE, it, 0) }[0]
         val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
+        val instant = if (selected.instantFrame) InstantPrintLayout(orientation.width, orientation.height) else null
+        val photoLeft = strip?.photoLeft ?: instant?.photoLeft ?: 0
+        val photoTop = strip?.photoTop ?: instant?.photoTop ?: 0
         val tileSize = minOf(1024, max)
         check(tileSize > 0)
         val bytes = ByteBuffer.allocateDirect(minOf(tileSize, width) * minOf(tileSize, height) * 4)
@@ -196,13 +199,14 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
         }
-        val final = Bitmap.createBitmap(strip?.width ?: orientation.width, strip?.height ?: orientation.height, Bitmap.Config.ARGB_8888)
+        val final = Bitmap.createBitmap(strip?.width ?: instant?.width ?: orientation.width,
+            strip?.height ?: instant?.height ?: orientation.height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = android.graphics.Canvas(final)
+            if (instant != null) canvas.drawColor(android.graphics.Color.rgb(247, 244, 235))
             if (strip != null) canvas.drawFilmStrip(strip, edge)
             val canvasState = canvas.save()
-            canvas.translate((orientation.shiftX + (strip?.photoLeft ?: 0)).toFloat(),
-                (orientation.shiftY + (strip?.photoTop ?: 0)).toFloat())
+            canvas.translate((orientation.shiftX + photoLeft).toFloat(), (orientation.shiftY + photoTop).toFloat())
             canvas.rotate(orientation.rotation.toFloat())
             glActiveTexture(GL_TEXTURE0)
             val framebuffer = IntArray(1).also { glGenFramebuffers(1, it, 0) }
@@ -246,8 +250,8 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
             }
             canvas.restoreToCount(canvasState)
             imprint?.let { stamp ->
-                val left = (strip?.photoLeft ?: 0).toFloat()
-                val top = (strip?.photoTop ?: 0).toFloat()
+                val left = photoLeft.toFloat()
+                val top = photoTop.toFloat()
                 canvas.drawFilmDateImprint(stamp, android.graphics.RectF(left, top,
                     left + orientation.width, top + orientation.height), orientation.rotation)
             }
@@ -265,13 +269,18 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
         glBindTexture(GL_TEXTURE_2D, current.grainTexture)
         glActiveTexture(GL_TEXTURE1)
         val lutTexture = textures.getOrPut(selected.film) {
-            val cube = cubes.getValue(selected.film)
+            val cube = cubes(selected.film)
             texture(GL_TEXTURE_3D).also {
                 val data = ByteBuffer.allocateDirect(cube.rgb.size).apply { put(cube.rgb); rewind() }
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
                 glTexImage3D(GL_TEXTURE_3D, 0, GL_RGB8, cube.size, cube.size, cube.size, 0, GL_RGB, GL_UNSIGNED_BYTE, data)
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 4)
             }
+        }
+        while (textures.size > 6) {
+            val oldest = textures.keys.first()
+            if (oldest == selected.film) break
+            textures.remove(oldest)?.let { deleteTextures(it) }
         }
         glBindTexture(GL_TEXTURE_3D, lutTexture)
         glActiveTexture(GL_TEXTURE0)
@@ -280,6 +289,7 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
         glUniform1i(glGetUniformLocation(program, "meterOnly"), if (raw) 1 else 0)
         glUniform1i(glGetUniformLocation(program, "lutImage"), 1)
         glUniform1i(glGetUniformLocation(program, "grainImage"), 2)
+        glUniform1f(glGetUniformLocation(program, "lookStrength"), selected.strength.coerceIn(0f, 1f))
         glUniformMatrix4fv(glGetUniformLocation(program, "transform"), 1, false, matrix, 0)
         val grain = selected.grain
         glUniform2f(glGetUniformLocation(program, "grain"), grain.strength,
@@ -396,6 +406,7 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
                 uniform vec2 grainOrigin;
                 uniform highp uint grainSeed;
                 uniform bool meterOnly;
+                uniform float lookStrength;
                 in vec2 uv;
                 out vec4 pixel;
                 void main() {
@@ -403,7 +414,7 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
                     if (meterOnly) { pixel = vec4(incoming, 1.); return; }
                     float edge = float(textureSize(lutImage, 0).x);
                     vec3 coord = (clamp(incoming, 0., 1.)*(edge-1.)+.5)/edge;
-                    vec3 color = texture(lutImage, coord).rgb;
+                    vec3 color = mix(incoming, texture(lutImage, coord).rgb, lookStrength);
                     // Use photograph-wide coordinates so independently rendered tiles share one grain field.
                     vec2 position = gl_FragCoord.xy + grainOrigin;
                     float phase = float(grainSeed % 997u);

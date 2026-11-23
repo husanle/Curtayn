@@ -1,4 +1,14 @@
-# Curtayn
+# Curtayn Duo
+
+此分支 `feature/dual-camera-0.4.0` 基于 Curtayn `v0.3.9`，版本 `0.4.0-duo.1`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存。
+
+启动后先选记录介质：**胶片 / 拍立得 / SD 卡**，再选相机。胶片保留装卷与过片，拍立得和 SD 卡直接拍摄。数码首版包含 GR III、M9、EOS 5D Mark II、X100VI 参考控制区；支持本地 CUBE、文件夹与 ZIP 导入。照片保存到 `Pictures/Curtayn Duo`。
+
+[分支使用说明、素材与构建](DUO.md)。这是个人本地试用分支，包含用户提供的预设，尚未作为新的 GitHub Release 发布。
+
+---
+
+下方保留原版 0.3.9 的发布链接与胶片功能说明；该下载链接安装的是原版。
 
 **[直接下载 APK · v0.3.9](https://github.com/husanle/Curtayn/releases/download/v0.3.9/Curtayn-0.3.9.apk)** · **[最新 Release](https://github.com/husanle/Curtayn/releases/latest)**
 

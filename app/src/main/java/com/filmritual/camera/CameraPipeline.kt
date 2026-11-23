@@ -50,7 +50,7 @@ class CameraPipeline(
     private val context: Context,
     private val lifecycle: LifecycleOwner,
     private val view: PreviewView,
-    private val cubes: Map<Film, Cube>,
+    private val cubes: (Film) -> Cube,
     private val onState: (CameraState) -> Unit,
 ) {
     private val main = ContextCompat.getMainExecutor(context)
@@ -416,7 +416,7 @@ class CameraPipeline(
             val appName = context.getString(R.string.app_name)
             exif.setAttribute(ExifInterface.TAG_SOFTWARE, appName)
             exif.setAttribute(ExifInterface.TAG_USER_COMMENT, appName + ": " + look.film.brand + " " +
-                look.film.label + " / simulated grain ISO " + look.iso)
+                look.film.label + " / LUT strength " + look.strength + " / added grain " + look.grainAmount + " / grain reference ISO " + look.iso)
             if (equivalent != null && path != null) {
                 exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, equivalent.toString())
                 if (original?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null)
@@ -426,7 +426,7 @@ class CameraPipeline(
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/过片")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Curtayn Duo")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))

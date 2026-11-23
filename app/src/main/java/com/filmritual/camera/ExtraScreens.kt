@@ -82,12 +82,15 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
     val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0.3.9" }
     Dialog(dismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 700.dp).clip(shape).background(deck).padding(18.dp)) {
-            FilmText("Curtayn", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = paper)
+            FilmText("Curtayn Duo", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = paper)
             FilmText("v$version · Android ${android.os.Build.VERSION.RELEASE}", color = brass, fontSize = 12.sp)
-            FilmText("先装一卷，拨一下，再按快门。", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+            FilmText("先选记录介质，再拿起相机。", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
             HorizontalDivider(color = line)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                InfoSection("使用说明", "选择胶卷 → 拨杆过片 → 按住快门对焦，松手拍照。照片保存到 Pictures/过片。")
+                InfoSection("使用说明", "胶片需过片；拍立得与 SD 卡可直接拍摄。照片保存到 Pictures/Curtayn Duo。")
+                InfoSection("本地 CUBE", "支持 CUBE 多选、文件夹和 ZIP。LUT 在本机解析，Log 或专用基底需另行适配。卸载会清除导入库，请保留原文件。")
+                FilmText("胶卷素材保留原有真实参考；数码与即显控制区为独立生成的参考外观。", color = muted, fontSize = 12.sp)
+                FilmText("机型为独立重绘参考外观，快门声为合成设计。", color = muted, fontSize = 12.sp)
                 InfoSection("测光说明", "平均：全画面；中央权重：偏重中央；点测光：点击取景窗选点；高光权重：持续寻找亮部并优先测量。")
                 FilmText("点击右下测光符号切换模式。点测光可分别点击亮处和暗处，等待 EV 稳定后拍摄。", color = muted, fontSize = 12.sp)
                 FilmText("点测光每次点选计算一次曝光补偿，重新构图后再点选。中央权重和高光权重持续检测画面变化。", color = muted, fontSize = 12.sp)

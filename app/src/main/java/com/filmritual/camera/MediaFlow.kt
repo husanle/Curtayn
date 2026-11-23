@@ -1,0 +1,350 @@
+package com.filmritual.camera
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val assetCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+}
+
+@Composable
+internal fun AssetArt(asset: String?, description: String?, modifier: Modifier, scale: ContentScale = ContentScale.Fit) {
+    val assets = LocalContext.current.assets
+    val bitmap by produceState<Bitmap?>(asset?.let(assetCache::get), asset) {
+        value = asset?.let { name -> withContext(Dispatchers.IO) {
+            assetCache.get(name) ?: runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                assets.open(name).use { BitmapFactory.decodeStream(it, null, bounds) }
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = if (maxOf(bounds.outWidth, bounds.outHeight) > 1600) 2 else 1
+                }
+                assets.open(name).use { BitmapFactory.decodeStream(it, null, options) }
+                    ?.also { assetCache.put(name, it) }
+            }.getOrNull()
+        } }
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        bitmap?.let { Image(it.asImageBitmap(), description, Modifier.fillMaxSize(), contentScale = scale) }
+    }
+}
+
+internal val MainActivity.bodyFinish: BodyFinish get() = when (medium) {
+    RecordingMedium.FILM -> shutter.finish
+    RecordingMedium.INSTANT -> BodyFinish.CLASSIC_SILVER
+    RecordingMedium.SD -> when (digitalCamera) {
+        DigitalCamera.GR3 -> BodyFinish.BLACK_ENAMEL
+        DigitalCamera.M9 -> BodyFinish.BLACK_LACQUER
+        DigitalCamera.EOS5D2 -> BodyFinish.MOLDED_RESIN
+        DigitalCamera.X100VI -> BodyFinish.SILVER_SATIN
+    }
+}
+
+@Composable
+internal fun MediaShelf(app: MainActivity) {
+    var selected by remember { mutableStateOf<RecordingMedium?>(null) }
+    var info by remember { mutableStateOf(false) }
+    BackHandler(selected != null) { selected = null }
+    MaterialTheme(colorScheme = darkColorScheme(primary = brass, background = ink, surface = deck, onSurface = paper)) {
+        Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilmText("CURTAYN DUO", color = paper, fontFamily = mono, letterSpacing = 2.sp,
+                    modifier = Modifier.weight(1f), fontSize = 14.sp)
+                Control("中文 / EN", { app.chooseLanguage(if (app.uiLanguage == UiLanguage.ZH) LanguageChoice.ENGLISH else LanguageChoice.CHINESE) })
+                Spacer(Modifier.width(6.dp))
+                Control("Info", { info = true })
+            }
+            if (selected == null) {
+                FilmText("选择记录介质", color = paper, fontSize = 29.sp, fontWeight = FontWeight.SemiBold)
+                FilmText("今天，用什么记录？", color = muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    items(RecordingMedium.entries) { medium ->
+                        val art = when (medium) {
+                            RecordingMedium.FILM -> "films/ektar-100.jpg"
+                            RecordingMedium.INSTANT -> "films/photos/fuji-fp-instant.webp"
+                            RecordingMedium.SD -> "duo/sd-card.png"
+                        }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 157.dp).clip(RoundedCornerShape(5.dp))
+                            .background(deck).border(1.dp, line, RoundedCornerShape(5.dp))
+                            .clickable(enabled = app.libraryReady, role = Role.Button) { selected = medium }
+                            .padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(126.dp, 133.dp), contentAlignment = Alignment.Center) {
+                                AssetArt(art, app.text(medium.title), Modifier.fillMaxSize().padding(6.dp))
+                            }
+                            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                                FilmText(medium.title, color = paper, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                                FilmText(medium.caption, color = muted, fontSize = 12.sp, lineHeight = 18.sp,
+                                    modifier = Modifier.padding(top = 7.dp))
+                                FilmText("选择相机  →", color = brass, fontSize = 11.sp, modifier = Modifier.padding(top = 13.dp))
+                            }
+                        }
+                    }
+                }
+            } else {
+                val medium = selected!!
+                Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Control("返回", { selected = null })
+                    FilmText(when (medium) { RecordingMedium.FILM -> "选择胶片相机"; RecordingMedium.INSTANT -> "选择即显相机"; RecordingMedium.SD -> "选择数码相机" },
+                        color = paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
+                }
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    if (medium == RecordingMedium.SD) {
+                        items(DigitalCamera.entries) { model ->
+                            ModelCard(model.title, model.description, "duo/${model.plate}", app.libraryReady) { app.enterCamera(medium, model) }
+                        }
+                    } else if (medium == RecordingMedium.FILM) {
+                        items(Shutter.entries) { model ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 112.dp).clip(shape).background(deck).border(1.dp, line, shape)
+                                .clickable(enabled = app.libraryReady, role = Role.Button) { app.enterCamera(medium, filmBody = model) }
+                                .padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Image(painterResource(model.artwork), null, Modifier.size(112.dp, 80.dp), contentScale = ContentScale.Fit)
+                                Column(Modifier.padding(start = 16.dp)) {
+                                    FilmText(model.title, color = paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                    FilmText("机械快门与过片", color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
+                                }
+                            }
+                        }
+                    } else {
+                        item { ModelCard("即显相机", "SX-70 参考外观 · 即显色彩与相纸白边", "duo/instant-plate.png", app.libraryReady) { app.enterCamera(medium) } }
+                    }
+                }
+            }
+            FilmText(if (app.libraryReady) "独立分支 · 与 Curtayn 原版并存" else app.notice ?: "正在准备相机资料…", color = muted,
+                fontSize = 10.sp, modifier = Modifier.padding(vertical = 12.dp))
+        }
+        if (info) InfoDialog(app) { info = false }
+    }
+}
+
+@Composable
+private fun ModelCard(title: String, subtitle: String, asset: String, enabled: Boolean, selected: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(deck).border(1.dp, line, shape)
+        .clickable(enabled = enabled, role = Role.Button, onClick = selected)) {
+        AssetArt(asset, title + " · " + LocalTranslator.current("相机控制区"), Modifier.fillMaxWidth().aspectRatio(3f), ContentScale.FillBounds)
+        Column(Modifier.padding(14.dp)) {
+            FilmText(title, color = paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            FilmText(subtitle, color = muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+internal fun DirectShootingDeck(app: MainActivity) {
+    var settings by remember { mutableStateOf(false) }
+    val instant = app.medium == RecordingMedium.INSTANT
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp).clip(shape).background(deck)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clip(shape).clickable(enabled = !app.busy, role = Role.Button) {
+                if (instant) app.inspectFilm(app.activeFilm) else app.showDigitalPicker(true)
+            }.padding(vertical = 7.dp)) {
+                FilmText(app.activeFilm.label + "  ▾", color = paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FilmText(app.notice ?: if (app.busy) "正在保存…" else if (instant) "即显相纸 · 轻按拍摄" else "SD 卡 · 轻按拍摄", color = muted, fontSize = 10.sp)
+            }
+            LensBar(app)
+            TextButton(app::openLast, enabled = app.saved != null, contentPadding = PaddingValues(5.dp)) {
+                app.saved?.thumb?.let { Image(it.asImageBitmap(), app.text("最近一张"), Modifier.size(35.dp).clip(shape), contentScale = ContentScale.Crop) }
+                    ?: FilmText("相册", color = muted, fontSize = 11.sp)
+            }
+        }
+        HardwarePlate(app) { settings = true }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            FilmText(if (instant) "即显" else "SD", color = brass, fontFamily = mono, fontSize = 10.sp)
+            FilmText("按住对焦，松手拍", color = muted, fontSize = 10.sp)
+            FilmText((if (instant) app.instantFrames else app.directFrames).toString(), color = muted, fontFamily = mono, fontSize = 10.sp)
+        }
+    }
+    if (settings) DirectSettingsDialog(app) { settings = false }
+}
+
+@Composable
+private fun HardwarePlate(app: MainActivity, dial: () -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val zoom by animateFloatAsState(if (pressed) .987f else 1f, label = "shutter press")
+    val instant = app.medium == RecordingMedium.INSTANT
+    val light = instant || app.digitalCamera == DigitalCamera.X100VI
+    val textColor = if (light) ink else paper
+    val asset = if (instant) "duo/instant-plate.png" else "duo/${app.digitalCamera.plate}"
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
+        AssetArt(asset, null, Modifier.matchParentSize(), ContentScale.FillBounds)
+        Column(Modifier.width(maxWidth * .35f).align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            FilmText(if (instant) "INSTANT" else when (app.digitalCamera) {
+                DigitalCamera.GR3 -> "GR III"; DigitalCamera.M9 -> "M9"; DigitalCamera.EOS5D2 -> "EOS 5D II"; DigitalCamera.X100VI -> "X100VI"
+            }, color = textColor, fontFamily = mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            FilmText(if (instant) { if (app.busy) "PRINT" else "READY" } else "${(app.digitalStrength * 100).toInt()}%", color = textColor.copy(alpha = .7f), fontSize = 10.sp,
+                modifier = Modifier.padding(top = 5.dp))
+        }
+        Box(Modifier.align(Alignment.CenterStart).width(maxWidth * .32f).fillMaxHeight()
+            .semantics { contentDescription = app.text("风格设置") }
+            .clickable(enabled = !app.busy, role = Role.Button, onClick = dial))
+        Box(Modifier.align(Alignment.CenterEnd).width(maxWidth * .32f).fillMaxHeight()
+            .semantics { contentDescription = app.text("快门"); role = Role.Button; onClick { val accepted = app.canShoot; if (accepted) app.shoot(); accepted } }
+            .pointerInput(app.canShoot, app.medium, app.digitalCamera) {
+                detectTapGestures(onPress = {
+                    if (!app.canShoot) return@detectTapGestures
+                    pressed = true
+                    app.preFocus()
+                    try { if (tryAwaitRelease()) app.shoot() } finally { pressed = false }
+                })
+            })
+    }
+}
+
+@Composable
+internal fun DigitalLookDeck(app: MainActivity) {
+    var query by remember { mutableStateOf("") }
+    var versions by remember { mutableStateOf<List<LutPreset>?>(null) }
+    val shown = app.selectedLooks.filter { (it.film.label + " " + it.film.brand + " " + it.group).contains(query, true) }
+    Column(Modifier.fillMaxWidth().clip(shape).background(deck).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilmText("色彩模式", color = paper, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Control("完成", { app.showDigitalPicker(false) }, selected = true)
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 7.dp), singleLine = true,
+            label = { FilmText("搜索风格或版本", fontSize = 11.sp) })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            items(shown.groupBy(LutPreset::group).entries.toList(), key = { it.key }) { group ->
+                val active = group.value.any { it.film == app.digitalFilm }
+                val first = group.value.first()
+                Column(Modifier.width(140.dp).heightIn(min = 82.dp).clip(shape).background(ink)
+                    .border(1.dp, if (active) brass else line, shape).clickable(role = Role.Button) {
+                        if (group.value.size > 1) versions = group.value else app.chooseDigitalLook(first)
+                    }.padding(11.dp)) {
+                    FilmText(first.film.label, color = if (active) brass else paper, fontSize = 13.sp, maxLines = 2)
+                    FilmText(if (first.needsAdapter) "需要输入适配" else if (group.value.size > 1) "${group.value.size} 个版本" else if (first.imported) "我的导入" else "本地预设",
+                        color = muted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
+                }
+            }
+        }
+        val selected = app.digitalFilm?.let(app::metadata)
+        FilmText(selected?.input ?: "输入基底未核实，请先试拍", color = muted, fontSize = 10.sp, lineHeight = 14.sp,
+            modifier = Modifier.padding(vertical = 8.dp))
+        FilmText("风格强度", color = muted, fontSize = 11.sp)
+        Slider(app.digitalStrength, app::changeDigitalStrength, valueRange = 0f..1f, enabled = !app.busy)
+        ImportActions(app)
+    }
+    versions?.let { presets ->
+        Dialog({ versions = null }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(shape).background(deck).padding(16.dp)) {
+                FilmText("选择版本", color = paper, fontSize = 18.sp)
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(presets, key = { it.film.key }) { preset ->
+                        TextButton({ app.chooseDigitalLook(preset); if (!preset.needsAdapter) versions = null }, enabled = !preset.needsAdapter) {
+                            Column { FilmText(preset.film.label, color = paper); FilmText(preset.input, color = muted, fontSize = 10.sp) }
+                        }
+                    }
+                }
+                TextButton({ versions = null }) { FilmText("返回") }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ImportActions(app: MainActivity) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Control(if (app.importing) "正在导入…" else "+ CUBE / ZIP", app::pickLuts, enabled = !app.importing && !app.busy)
+        Control("导入文件夹", app::pickLutFolder, enabled = !app.importing && !app.busy)
+    }
+}
+
+@Composable
+internal fun ImportResultDialog(app: MainActivity) {
+    val report = app.importReport
+    if (report == null && app.importError == null) return
+    AlertDialog(onDismissRequest = app::clearImportReport,
+        title = { FilmText(if (app.importError == null) "导入完成" else "导入失败") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                if (report != null) {
+                    FilmText(app.text("新增") + " ${report.added}  ·  " + app.text("重复") + " ${report.duplicate}", fontSize = 13.sp)
+                    FilmText("已按介质归类，可在对应胶卷或色彩模式中选择。", fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    if (report.ignored > 0) FilmText(app.text("忽略非 CUBE 文件") + ": ${report.ignored}", fontSize = 11.sp)
+                    report.errors.forEach { FilmText(it, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp)) }
+                } else FilmText(app.importError.orEmpty(), fontSize = 12.sp)
+            }
+        }, confirmButton = { TextButton(app::clearImportReport) { FilmText("完成") } })
+}
+
+@Composable
+internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
+    Dialog(dismiss) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 650.dp).clip(shape).background(deck).padding(18.dp).verticalScroll(rememberScrollState())) {
+            FilmText("风格设置", color = paper, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            if (app.medium == RecordingMedium.SD) {
+                FilmText("风格强度", color = muted, modifier = Modifier.padding(top = 12.dp))
+                Slider(app.digitalStrength, app::changeDigitalStrength, valueRange = 0f..1f, enabled = !app.busy)
+                FilmText("附加颗粒", color = muted)
+                Slider(app.digitalGrain, app::changeDigitalGrain, valueRange = 0f..1f, enabled = !app.busy)
+            }
+            ImprintSettings(app)
+            LanguageSettings(app)
+            Toggle("机械声音 · 媒体音量", app.audio, app::toggleAudio)
+            Toggle("机械震感", app.haptics, app::toggleHaptic)
+            Toggle("兼容焦段切换", app.compatibleZoom, app::toggleCompatibleZoom)
+            FilmText("机型为独立重绘参考外观，快门声为合成设计。", color = muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
+            TextButton(dismiss, Modifier.align(Alignment.End)) { FilmText("完成") }
+        }
+    }
+}
+
+@Composable
+internal fun DigitalFinderOverlay(model: DigitalCamera, focus: Offset?, spot: MeteringZone?, modifier: Modifier) {
+    Canvas(modifier) {
+        val white = Color.White.copy(alpha = .72f)
+        if (model == DigitalCamera.M9) {
+            val inset = size.width * .07f
+            drawRect(white, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(1.dp.toPx()))
+        }
+        val point = focus ?: center
+        val radius = size.width * if (model == DigitalCamera.EOS5D2) .035f else .045f
+        drawRect(white, point - Offset(radius, radius), Size(radius * 2, radius * 2), style = Stroke(1.dp.toPx()))
+        spot?.let {
+            drawRect(Color(0xffe9c372), Offset(it.left * size.width, it.top * size.height),
+                Size((it.right - it.left) * size.width, (it.bottom - it.top) * size.height), style = Stroke(1.5.dp.toPx()))
+        }
+    }
+}

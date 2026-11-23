@@ -73,8 +73,9 @@ data class Grain(val strength: Float, val size: Float) {
     }
 }
 
-data class FilmRender(val film: Film, val iso: Int) {
-    val grain = Grain.at(iso, film.monochrome)
+data class FilmRender(val film: Film, val iso: Int, val strength: Float = 1f, val grainAmount: Float = 1f,
+    val instantFrame: Boolean = false) {
+    val grain = Grain.at(iso, film.monochrome).let { it.copy(strength = it.strength * grainAmount.coerceIn(0f, 2f)) }
 }
 
 enum class Finder(val title: String, val style: String, val defaultShutter: Shutter) {

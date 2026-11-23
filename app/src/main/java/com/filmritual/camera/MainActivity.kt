@@ -96,11 +96,76 @@ class MainActivity : ComponentActivity() {
         private set
     var picker by mutableStateOf<Film?>(null)
         private set
-    var films by mutableStateOf(Film.originals)
+    private var catalog by mutableStateOf(Film.originals)
         private set
+    val films get() = (catalog.filter {
+        if (medium == RecordingMedium.INSTANT) it.type.contains("即显") else !it.type.contains("即显")
+    } + looks.filter { it.medium == medium && medium != RecordingMedium.SD }.map(LutPreset::film)).distinctBy(Film::key)
     var tiles by mutableStateOf<Map<String, Bitmap>>(emptyMap())
         private set
-    private var cubes: Map<Film, Cube>? = null
+    private val library by lazy { LutLibrary(this) }
+    var libraryReady by mutableStateOf(false)
+        private set
+    var looks by mutableStateOf<List<LutPreset>>(emptyList())
+        private set
+    var medium by mutableStateOf(RecordingMedium.FILM)
+        private set
+    var entered by mutableStateOf(false)
+        private set
+    var digitalCamera by mutableStateOf(DigitalCamera.GR3)
+        private set
+    var digitalFilm by mutableStateOf<Film?>(null)
+        private set
+    var instantFilm by mutableStateOf(Film.EKTAR)
+        private set
+    var digitalPicker by mutableStateOf(false)
+        private set
+    var digitalStrength by mutableStateOf(1f)
+        private set
+    var digitalGrain by mutableStateOf(0f)
+        private set
+    private var directBusy by mutableStateOf(false)
+    var directFrames by mutableIntStateOf(0)
+        private set
+    var instantFrames by mutableIntStateOf(0)
+        private set
+    var importing by mutableStateOf(false)
+        private set
+    var importReport by mutableStateOf<ImportReport?>(null)
+        private set
+    var importError by mutableStateOf<String?>(null)
+        private set
+    val busy get() = directBusy || roll.phase == Phase.CAPTURING
+    val canShoot get() = canExpose(medium, roll.phase, busy, camera.ready) && picker == null && !digitalPicker
+    val activeFilm get() = when (medium) {
+        RecordingMedium.FILM -> roll.film
+        RecordingMedium.INSTANT -> instantFilm
+        RecordingMedium.SD -> digitalFilm ?: Film.EKTAR
+    }
+    val selectedLooks get() = looks.filter { it.medium == medium && (medium != RecordingMedium.SD || it.camera == null || it.camera == digitalCamera) }
+    fun metadata(film: Film) = looks.firstOrNull { it.film.key == film.key }
+    fun filmArtwork(film: Film): String? {
+        (film.image ?: film.reference)?.let { return it }
+        val name = (film.label + " " + metadata(film)?.group.orEmpty()).lowercase().replace(Regex("[^a-z0-9]"), "")
+        val key = when {
+            "portra400" in name || "pt400" in name -> "kodak-portra-400"
+            "portra800" in name -> "kodak-portra-800"
+            "portra160" in name || "pt160" in name -> "kodak-portra-160"
+            "gold200" in name -> "kodak-gold-200"
+            "ultramax400" in name -> "kodak-ultramax-400"
+            "superia200" in name -> "fuji-superia-200"
+            "ektar100" in name -> "ektar-100"
+            "kodachrome" in name -> "kodachrome-64"
+            else -> null
+        }
+        return catalog.firstOrNull { it.key == key }?.let { it.image ?: it.reference }
+    }
+    private val lutDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) importUris(uris, false)
+    }
+    private val lutFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) importUris(listOf(uri), true)
+    }
     var meteringSpot by mutableStateOf<Pair<Float, Float>?>(null)
         private set
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -135,6 +200,11 @@ class MainActivity : ComponentActivity() {
         feedback.intensity = hapticStrength
         audio = preferences.getBoolean("audio", true)
         motionEnabled = preferences.getBoolean("motion", true)
+        digitalCamera = enumOr(preferences.getString("digitalCamera", null), DigitalCamera.GR3)
+        digitalStrength = preferences.getFloat("digitalStrength", 1f).coerceIn(0f, 1f)
+        digitalGrain = preferences.getFloat("digitalGrain", 0f).coerceIn(0f, 1f)
+        directFrames = preferences.getInt("digitalFrames", 0)
+        instantFrames = preferences.getInt("instantFrames", 0)
         permitted = hasCamera()
         setContent {
             val language = uiLanguage
@@ -145,17 +215,14 @@ class MainActivity : ComponentActivity() {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     val catalog = assets.open("films/catalog.tsv").reader().use(Film::readCatalog)
-                    val luts = catalog.associateWith { film ->
-                        film.look?.let(Cube::fromLook)
-                            ?: assets.open("luts/" + film.key + ".cube").reader().use(Cube::parse)
-                    }
-                    luts to Film.originals.map(Film::key).zip(atlas("materials/film-atlas.png")).toMap()
+                    catalog to library.load()
                 }
             }
-            loaded.onSuccess { (parsed, filmTiles) ->
-                films = parsed.keys.toList()
+            loaded.onSuccess { (loadedCatalog, loadedLooks) ->
+                catalog = loadedCatalog
+                looks = loadedLooks
                 val oldKey = preferences.getString("film", null)
-                val film = films.firstOrNull { it.key == oldKey } ?: when (oldKey) {
+                val film = (catalog + looks.filter { it.medium == RecordingMedium.FILM }.map(LutPreset::film)).firstOrNull { it.key == oldKey } ?: when (oldKey) {
                     "KODACHROME" -> Film.KODACHROME
                     "DELTA100" -> Film.DELTA100
                     "DELTA3200" -> Film.DELTA3200
@@ -163,13 +230,15 @@ class MainActivity : ComponentActivity() {
                 }
                 roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND)
                 filmIso = preferences.getInt("grainIso", film.iso).coerceIn(25, 3200)
-                cubes = parsed
-                tiles = filmTiles
+                val instantKey = preferences.getString("instantFilm", null)
+                instantFilm = (catalog.filter { it.type.contains("即显") } + looks.filter { it.medium == RecordingMedium.INSTANT }.map(LutPreset::film))
+                    .let { candidates -> candidates.firstOrNull { it.key == instantKey } ?: candidates.first() }
+                restoreDigitalLook()
+                libraryReady = true
                 connect()
             }
                 .onFailure { notice = "胶卷资料读取失败：" + (it.message ?: "未知错误") }
         }
-        if (!permitted && !preferences.getBoolean("asked", false)) permission()
     }
 
     private fun atlas(name: String): List<Bitmap> {
@@ -192,9 +261,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun connect() {
-        val luts = cubes ?: return
-        if (!permitted || pipeline != null) return
-        pipeline = CameraPipeline(this, this, preview, luts) { camera = it }.also { cameraPipeline ->
+        if (!libraryReady || !entered || !permitted || pipeline != null) return
+        pipeline = CameraPipeline(this, this, preview, library::cube) { if (entered) camera = it }.also { cameraPipeline ->
             cameraPipeline.setFilm(currentRender())
             cameraPipeline.setMetering(meteringMode, meteringSpot)
             cameraPipeline.setCompatibleZoom(compatibleZoom)
@@ -212,6 +280,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { pipeline?.close(); feedback.close(); super.onDestroy() }
 
     fun chooseLens(equivalent: Int) {
+        if (busy) return
         if (camera.ready && camera.current == equivalent) return
         meteringSpot = null
         notice = null
@@ -220,7 +289,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun chooseMetering(mode: MeteringMode) {
-        if (roll.phase == Phase.CAPTURING || mode == meteringMode) return
+        if (busy || mode == meteringMode) return
         meteringMode = mode
         preferences.edit().putString("meteringMode", mode.name).apply()
         pipeline?.setMetering(mode, meteringSpot.takeIf { mode == MeteringMode.SPOT })
@@ -258,7 +327,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     fun toggleCompatibleZoom(value: Boolean) {
-        if (roll.phase == Phase.CAPTURING) return
+        if (busy) return
         compatibleZoom = value
         meteringSpot = null
         preferences.edit().putBoolean("compatibleZoom", value).apply()
@@ -266,7 +335,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun focus(x: Float, y: Float) {
-        if (!camera.ready || roll.phase == Phase.CAPTURING || preview.width <= 0 || preview.height <= 0) return
+        if (!camera.ready || busy || preview.width <= 0 || preview.height <= 0) return
         meteringSpot = x / preview.width to y / preview.height
         if (meteringMode == MeteringMode.SPOT) pipeline?.setMetering(meteringMode, meteringSpot)
         pipeline?.focus(x, y)
@@ -329,7 +398,7 @@ class MainActivity : ComponentActivity() {
         feedback.wind(advance, haptics, false)
     }
     fun chooseIso(value: Int) {
-        if (roll.phase == Phase.CAPTURING || picker != null || value == filmIso) return
+        if (medium != RecordingMedium.FILM || busy || picker != null || value == filmIso) return
         filmIso = value
         preferences.edit().putInt("grainIso", value).apply()
         previewFilm()
@@ -352,19 +421,29 @@ class MainActivity : ComponentActivity() {
     }
 
     fun inspectFilm(film: Film) {
-        if (cubes == null || roll.phase == Phase.CAPTURING) return
+        if (!libraryReady || busy || metadata(film)?.needsAdapter == true) return
         picker = film
         previewFilm()
     }
     private fun currentRender(): FilmRender {
-        val selected = picker ?: roll.film
-        return FilmRender(selected, if (selected == roll.film) filmIso else selected.iso)
+        val selected = picker ?: activeFilm
+        return when (medium) {
+            RecordingMedium.FILM -> FilmRender(selected, if (selected == roll.film) filmIso else selected.iso)
+            RecordingMedium.INSTANT -> FilmRender(selected, selected.iso, grainAmount = .45f, instantFrame = true)
+            RecordingMedium.SD -> FilmRender(selected, 100, digitalStrength, digitalGrain)
+        }
     }
     private fun previewFilm() { pipeline?.setFilm(currentRender()) }
     fun cancelPicker() { picker = null; previewFilm() }
     fun load() {
         val selected = picker ?: return
-        if (selected != roll.film) {
+        if (medium == RecordingMedium.INSTANT) {
+            if (selected != instantFilm) {
+                instantFilm = selected
+                instantFrames = 0
+                preferences.edit().putString("instantFilm", selected.key).putInt("instantFrames", 0).apply()
+            }
+        } else if (selected != roll.film) {
             roll = Roll(selected)
             filmIso = selected.iso
             storeRoll()
@@ -373,39 +452,116 @@ class MainActivity : ComponentActivity() {
         notice = null
     }
     fun wind() {
-        if (picker != null || roll.phase != Phase.NEEDS_WIND || !camera.ready) return
+        if (medium != RecordingMedium.FILM || picker != null || roll.phase != Phase.NEEDS_WIND || !camera.ready) return
         roll = roll.wind()
         storeRoll()
         feedback.wind(advance, haptics, audio)
         notice = null
     }
     fun shoot() {
-        if (picker != null || !camera.ready || roll.phase != Phase.ARMED) return
-        roll = roll.press()
+        if (!canShoot) return
+        val captureMedium = medium
+        val render = currentRender()
+        val captureCamera = digitalCamera
+        if (captureMedium == RecordingMedium.FILM) roll = roll.press() else directBusy = true
         val style = shutter
         val useHaptics = haptics
         val useAudio = audio
         notice = null
-        val edge = if (filmEdges && roll.film.hasPerforations) FilmEdge(roll.film, roll.frames + 1) else null
+        val edge = if (captureMedium == RecordingMedium.FILM && filmEdges && roll.film.hasPerforations) FilmEdge(roll.film, roll.frames + 1) else null
         val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault()) }
-        val accepted = pipeline?.shoot(currentRender(), edge, imprint, {
+        val accepted = pipeline?.shoot(render, edge, imprint, {
             flash++
-            feedback.exposed(style, useHaptics, useAudio)
+            if (captureMedium == RecordingMedium.FILM) feedback.exposed(style, useHaptics, useAudio)
+            else feedback.direct(captureMedium, captureCamera, useHaptics, useAudio)
         }, { result ->
-            roll = roll.complete(result.isSuccess)
-            storeRoll()
+            if (captureMedium == RecordingMedium.FILM) { roll = roll.complete(result.isSuccess); storeRoll() }
+            else {
+                directBusy = false
+                if (result.isSuccess) {
+                    if (captureMedium == RecordingMedium.INSTANT) { instantFrames++; preferences.edit().putInt("instantFrames", instantFrames).apply() }
+                    else { directFrames++; preferences.edit().putInt("digitalFrames", directFrames).apply() }
+                }
+            }
             result.onSuccess {
                 saved = it
                 notice = "${it.width} × ${it.height}"
             }.onFailure { notice = "保存失败，可重拍" }
         }) ?: false
-        if (!accepted) roll = roll.complete(false)
+        if (!accepted) {
+            if (captureMedium == RecordingMedium.FILM) roll = roll.complete(false) else directBusy = false
+            notice = "保存失败，可重拍"
+        }
+    }
+
+    fun enterCamera(value: RecordingMedium, model: DigitalCamera? = null, filmBody: Shutter? = null) {
+        if (!libraryReady || busy) return
+        medium = value
+        if (model != null) { digitalCamera = model; preferences.edit().putString("digitalCamera", model.name).apply(); restoreDigitalLook() }
+        filmBody?.let(::chooseShutter)
+        entered = true
+        picker = null
+        digitalPicker = false
+        notice = null
+        if (permitted) connect() else permission()
+    }
+
+    fun returnToMedia() {
+        if (busy) return
+        picker = null
+        digitalPicker = false
+        entered = false
+        pipeline?.close()
+        pipeline = null
+        camera = CameraState()
+    }
+
+    private fun restoreDigitalLook() {
+        val candidates = looks.filter { it.medium == RecordingMedium.SD && it.camera == digitalCamera && !it.needsAdapter }
+        val old = preferences.getString("digitalLook-${digitalCamera.name}", null)
+        digitalFilm = (looks.firstOrNull { it.film.key == old && !it.needsAdapter } ?: candidates.firstOrNull())?.film
+    }
+
+    fun showDigitalPicker(value: Boolean) { if (!busy) digitalPicker = value }
+    fun chooseDigitalLook(value: LutPreset) {
+        if (busy || value.needsAdapter || value.medium != RecordingMedium.SD) return
+        digitalFilm = value.film
+        preferences.edit().putString("digitalLook-${digitalCamera.name}", value.film.key).apply()
+        previewFilm()
+    }
+    fun changeDigitalStrength(value: Float) {
+        if (busy) return
+        digitalStrength = value.coerceIn(0f, 1f)
+        preferences.edit().putFloat("digitalStrength", digitalStrength).apply()
+        previewFilm()
+    }
+    fun changeDigitalGrain(value: Float) {
+        if (busy) return
+        digitalGrain = value.coerceIn(0f, 1f)
+        preferences.edit().putFloat("digitalGrain", digitalGrain).apply()
+        previewFilm()
+    }
+    fun pickLuts() { if (!importing && !busy) lutDocuments.launch(arrayOf("*/*")) }
+    fun pickLutFolder() { if (!importing && !busy) lutFolder.launch(null) }
+    fun clearImportReport() { importReport = null; importError = null }
+    private fun importUris(uris: List<Uri>, tree: Boolean) {
+        if (importing) return
+        importing = true
+        importReport = null
+        importError = null
+        val fallback = medium
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { library.importDocuments(uris, fallback, tree) } }
+            looks = library.presets()
+            importing = false
+            result.onSuccess { importReport = it }.onFailure { importError = text("导入已中断，已完成的文件已保留。") + "\n" + (it.message ?: text("导入失败")) }
+        }
     }
 
     fun openLast() {
         val image = saved ?: return
         runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(image.uri, "image/jpeg")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的「过片」中查看。" }
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
     }
     fun openSource(film: Film) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(film.source))) }
