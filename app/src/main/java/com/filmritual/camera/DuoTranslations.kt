@@ -47,5 +47,16 @@ internal val duoTranslations = mapOf(
     "使用真实胶卷或包装照片。" to "Uses a real film or packaging photograph.",
     "以真实胶卷和包装为参考。" to "Based on real film and packaging references.",
     "导入已中断，已完成的文件已保留。" to "Import stopped. Completed files have been kept.",
-    "相机控制区" to "Camera controls"
+    "相机控制区" to "Camera controls", "原有预设" to "Original preset",
+    "经典 GR · 正片、高对比黑白与作者版本" to "Classic GR · positive, high-contrast B&W and creator versions",
+    "新一代 GR · 黄调与绿调电影风格" to "Next-generation GR · yellow and green cinema looks",
+    "早期 GR Digital 系列 · LUT 未注明具体代际" to "Early GR Digital family · LUT generation unspecified",
+    "经典小型数码 · 叠层拨盘与变焦快门环" to "Classic compact · stacked dial and zoom-ring release",
+    "数码 M 旁轴 · 标准、柔和与鲜艳版本" to "Digital M rangefinder · standard, smooth and vivid versions",
+    "指针表盘数码旁轴 · 标准与鲜艳版本" to "Analog-gauge digital rangefinder · standard and vivid versions",
+    "早期数码单反 · 标准、硬调与柔调版本" to "Early digital SLR · standard, hard and soft versions",
+    "哈苏中画幅风格" to "Hasselblad medium-format looks",
+    "X2D 控制区参考 · LUT 未注明具体机型" to "X2D-inspired controls · LUT camera model unspecified",
+    "图片与来源" to "Images and sources", "按厂商包装重绘，作为风格参考。" to "Redrawn from manufacturer packaging as a style reference.",
+    "待确认品牌" to "Brand unverified"
 )

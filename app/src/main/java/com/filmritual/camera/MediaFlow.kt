@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -76,9 +77,10 @@ internal val MainActivity.bodyFinish: BodyFinish get() = when (medium) {
     RecordingMedium.FILM -> shutter.finish
     RecordingMedium.INSTANT -> BodyFinish.CLASSIC_SILVER
     RecordingMedium.SD -> when (digitalCamera) {
-        DigitalCamera.GR3 -> BodyFinish.BLACK_ENAMEL
-        DigitalCamera.M9 -> BodyFinish.BLACK_LACQUER
-        DigitalCamera.EOS5D2 -> BodyFinish.MOLDED_RESIN
+        DigitalCamera.GR3, DigitalCamera.GR2, DigitalCamera.GR4, DigitalCamera.GRD -> BodyFinish.BLACK_ENAMEL
+        DigitalCamera.M9, DigitalCamera.M240, DigitalCamera.RD1 -> BodyFinish.BLACK_LACQUER
+        DigitalCamera.EOS5D2, DigitalCamera.G12, DigitalCamera.CONTAX_N -> BodyFinish.MOLDED_RESIN
+        DigitalCamera.HASSELBLAD -> BodyFinish.DARK_SATIN
         DigitalCamera.X100VI -> BodyFinish.SILVER_SATIN
     }
 }
@@ -86,6 +88,7 @@ internal val MainActivity.bodyFinish: BodyFinish get() = when (medium) {
 @Composable
 internal fun MediaShelf(app: MainActivity) {
     var selected by remember { mutableStateOf<RecordingMedium?>(null) }
+    var digitalBrand by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf(false) }
     BackHandler(selected != null) { selected = null }
     MaterialTheme(colorScheme = darkColorScheme(primary = brass, background = ink, surface = deck, onSurface = paper)) {
@@ -130,9 +133,19 @@ internal fun MediaShelf(app: MainActivity) {
                     FilmText(when (medium) { RecordingMedium.FILM -> "选择胶片相机"; RecordingMedium.INSTANT -> "选择即显相机"; RecordingMedium.SD -> "选择数码相机" },
                         color = paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
                 }
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (medium == RecordingMedium.SD) {
+                    Row(Modifier.fillMaxWidth().testTag("digital-brands").horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (brand in listOf<String?>(null) + DigitalCamera.entries.map { it.brand }.distinct()) {
+                            TextButton({ digitalBrand = brand }, Modifier.heightIn(min = 44.dp)) {
+                                FilmText(brand ?: "全部", color = if (digitalBrand == brand) brass else muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                LazyColumn(Modifier.weight(1f).testTag("camera-model-list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (medium == RecordingMedium.SD) {
-                        items(DigitalCamera.entries) { model ->
+                        items(DigitalCamera.entries.filter { digitalBrand == null || it.brand == digitalBrand }) { model ->
                             ModelCard(model.title, model.description, "duo/${model.plate}", app.libraryReady) { app.enterCamera(medium, model) }
                         }
                     } else if (medium == RecordingMedium.FILM) {
@@ -211,9 +224,8 @@ private fun HardwarePlate(app: MainActivity, dial: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
         AssetArt(asset, null, Modifier.matchParentSize(), ContentScale.FillBounds)
         Column(Modifier.width(maxWidth * .35f).align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            FilmText(if (instant) "INSTANT" else when (app.digitalCamera) {
-                DigitalCamera.GR3 -> "GR III"; DigitalCamera.M9 -> "M9"; DigitalCamera.EOS5D2 -> "EOS 5D II"; DigitalCamera.X100VI -> "X100VI"
-            }, color = textColor, fontFamily = mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            FilmText(if (instant) "INSTANT" else app.digitalCamera.shortTitle,
+                color = textColor, fontFamily = mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             FilmText(if (instant) { if (app.busy) "PRINT" else "READY" } else "${(app.digitalStrength * 100).toInt()}%", color = textColor.copy(alpha = .7f), fontSize = 10.sp,
                 modifier = Modifier.padding(top = 5.dp))
         }
@@ -335,12 +347,12 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
 internal fun DigitalFinderOverlay(model: DigitalCamera, focus: Offset?, spot: MeteringZone?, modifier: Modifier) {
     Canvas(modifier) {
         val white = Color.White.copy(alpha = .72f)
-        if (model == DigitalCamera.M9) {
+        if (model in setOf(DigitalCamera.M9, DigitalCamera.M240, DigitalCamera.RD1)) {
             val inset = size.width * .07f
             drawRect(white, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(1.dp.toPx()))
         }
         val point = focus ?: center
-        val radius = size.width * if (model == DigitalCamera.EOS5D2) .035f else .045f
+        val radius = size.width * if (model in setOf(DigitalCamera.EOS5D2, DigitalCamera.CONTAX_N)) .035f else .045f
         drawRect(white, point - Offset(radius, radius), Size(radius * 2, radius * 2), style = Stroke(1.dp.toPx()))
         spot?.let {
             drawRect(Color(0xffe9c372), Offset(it.left * size.width, it.top * size.height),

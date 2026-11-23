@@ -142,10 +142,25 @@ class MainActivity : ComponentActivity() {
         RecordingMedium.INSTANT -> instantFilm
         RecordingMedium.SD -> digitalFilm ?: Film.EKTAR
     }
-    val selectedLooks get() = looks.filter { it.medium == medium && (medium != RecordingMedium.SD || it.camera == null || it.camera == digitalCamera) }
+    val selectedLooks get() = looks.filter { it.medium == medium && (medium != RecordingMedium.SD || it.matchesCamera(digitalCamera)) }
     fun metadata(film: Film) = looks.firstOrNull { it.film.key == film.key }
+    private fun filmStock(film: Film) = identifyFilmStock(film, metadata(film)?.group.orEmpty())
+    fun filmBrand(film: Film) = filmStock(film)?.brand ?: canonicalFilmBrand(film.brand)
+    fun filmGroupKey(film: Film) = filmStock(film)?.key ?: metadata(film)?.group ?: film.key
+    fun filmGroupLabel(film: Film) = filmStock(film)?.label ?: film.label
+    fun filmSource(film: Film) = film.source.ifBlank { filmStock(film)?.source.orEmpty() }
+    fun filmVariantLabel(film: Film): String {
+        val preset = metadata(film) ?: return text("原有预设") + " · " + film.label
+        return listOf(preset.curator.ifBlank { if (preset.imported) text("我的导入") else text("本地预设") },
+            preset.group, film.label, preset.variant.takeUnless { it == "原文件版本" || film.label.contains(it, true) }.orEmpty())
+            .filter(String::isNotBlank).distinct().joinToString(" · ")
+    }
     fun filmArtwork(film: Film): String? {
         (film.image ?: film.reference)?.let { return it }
+        filmStock(film)?.let { stock ->
+            stock.artwork?.let { return it }
+            catalog.firstOrNull { it.key == stock.key }?.let { (it.image ?: it.reference)?.let { path -> return path } }
+        }
         val name = (film.label + " " + metadata(film)?.group.orEmpty()).lowercase().replace(Regex("[^a-z0-9]"), "")
         val key = when {
             "portra400" in name || "pt400" in name -> "kodak-portra-400"
@@ -221,7 +236,7 @@ class MainActivity : ComponentActivity() {
             loaded.onSuccess { (loadedCatalog, loadedLooks) ->
                 catalog = loadedCatalog
                 looks = loadedLooks
-                val oldKey = preferences.getString("film", null)
+                val oldKey = library.resolveKey(preferences.getString("film", null))
                 val film = (catalog + looks.filter { it.medium == RecordingMedium.FILM }.map(LutPreset::film)).firstOrNull { it.key == oldKey } ?: when (oldKey) {
                     "KODACHROME" -> Film.KODACHROME
                     "DELTA100" -> Film.DELTA100
@@ -230,7 +245,7 @@ class MainActivity : ComponentActivity() {
                 }
                 roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND)
                 filmIso = preferences.getInt("grainIso", film.iso).coerceIn(25, 3200)
-                val instantKey = preferences.getString("instantFilm", null)
+                val instantKey = library.resolveKey(preferences.getString("instantFilm", null))
                 instantFilm = (catalog.filter { it.type.contains("即显") } + looks.filter { it.medium == RecordingMedium.INSTANT }.map(LutPreset::film))
                     .let { candidates -> candidates.firstOrNull { it.key == instantKey } ?: candidates.first() }
                 restoreDigitalLook()
@@ -517,8 +532,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun restoreDigitalLook() {
-        val candidates = looks.filter { it.medium == RecordingMedium.SD && it.camera == digitalCamera && !it.needsAdapter }
-        val old = preferences.getString("digitalLook-${digitalCamera.name}", null)
+        val candidates = looks.filter { it.medium == RecordingMedium.SD && digitalCamera in it.cameras && !it.needsAdapter }
+        val old = library.resolveKey(preferences.getString("digitalLook-${digitalCamera.name}", null))
         digitalFilm = (looks.firstOrNull { it.film.key == old && !it.needsAdapter } ?: candidates.firstOrNull())?.film
     }
 
@@ -564,7 +579,7 @@ class MainActivity : ComponentActivity() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
     }
     fun openSource(film: Film) {
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(film.source))) }
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(filmSource(film)))) }
     }
     fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     fun copyDiagnostics() {

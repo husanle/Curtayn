@@ -6,11 +6,19 @@ enum class RecordingMedium(val title: String, val caption: String) {
     SD("SD 卡", "选择数码相机，随时拍摄")
 }
 
-enum class DigitalCamera(val title: String, val brand: String, val plate: String, val description: String) {
-    GR3("RICOH GR III", "RICOH", "gr-plate.png", "轻巧街拍 · 黑色树脂与短行程快门"),
-    M9("Leica M9", "Leica", "m9-plate.png", "数码旁轴 · 黑漆、金属快门与简洁亮框"),
-    EOS5D2("Canon EOS 5D Mark II", "Canon", "canon-plate.png", "经典单反 · 状态窗与握柄快门"),
-    X100VI("FUJIFILM X100VI", "Fujifilm", "fuji-plate.png", "银色机顶 · 滚花拨盘与同轴快门")
+enum class DigitalCamera(val title: String, val brand: String, val plate: String, val description: String, val shortTitle: String) {
+    GR3("RICOH GR III", "RICOH", "gr-plate.png", "轻巧街拍 · 黑色树脂与短行程快门", "GR III"),
+    M9("Leica M9", "Leica", "m9-plate.png", "数码旁轴 · 黑漆、金属快门与简洁亮框", "M9"),
+    EOS5D2("Canon EOS 5D Mark II", "Canon", "canon-plate.png", "经典单反 · 状态窗与握柄快门", "EOS 5D II"),
+    X100VI("FUJIFILM X100VI", "Fujifilm", "fuji-plate.png", "银色机顶 · 滚花拨盘与同轴快门", "X100VI"),
+    GR2("RICOH GR II", "RICOH", "gr2-plate.png", "经典 GR · 正片、高对比黑白与作者版本", "GR II"),
+    GR4("RICOH GR IV", "RICOH", "gr4-plate.png", "新一代 GR · 黄调与绿调电影风格", "GR IV"),
+    GRD("RICOH GR Digital", "RICOH", "grd-plate.png", "早期 GR Digital 系列 · LUT 未注明具体代际", "GR DIGITAL"),
+    G12("Canon PowerShot G12", "Canon", "g12-plate.png", "经典小型数码 · 叠层拨盘与变焦快门环", "G12"),
+    M240("Leica M (Typ 240)", "Leica", "m240-plate.png", "数码 M 旁轴 · 标准、柔和与鲜艳版本", "M 240"),
+    RD1("Epson R-D1", "EPSON", "rd1-plate.png", "指针表盘数码旁轴 · 标准与鲜艳版本", "R-D1"),
+    CONTAX_N("Contax N Digital", "CONTAX", "contax-n-plate.png", "早期数码单反 · 标准、硬调与柔调版本", "N DIGITAL"),
+    HASSELBLAD("哈苏中画幅风格", "Hasselblad", "hasselblad-plate.png", "X2D 控制区参考 · LUT 未注明具体机型", "HASSELBLAD")
 }
 
 internal fun canExpose(medium: RecordingMedium, phase: Phase, busy: Boolean, ready: Boolean): Boolean =
@@ -25,9 +33,17 @@ internal fun mediumFor(category: String, name: String, fallback: RecordingMedium
 
 internal fun cameraFor(name: String): DigitalCamera? = when {
     Regex("gr.?3|gr.?iii", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.GR3
+    Regex("gr[-_ ]?(?:2|ii)(?:\\b|_)", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.GR2
+    Regex("gr[-_ ]?(?:4|iv)(?:\\b|_)", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.GR4
+    Regex("grd(?:\\b|_)|gr.?digital", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.GRD
+    Regex("g12", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.G12
+    Regex("m240|m.?typ.?240", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.M240
+    Regex("r[-_ ]?d[-_ ]?1", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.RD1
+    Regex("contax|康泰时", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.CONTAX_N
+    Regex("hasselblad|哈苏", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.HASSELBLAD
     Regex("m9", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.M9
     Regex("5d", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.EOS5D2
-    Regex("fuji|acros|classic.?ch|classic.?neg|nostalgic|provia|velvia|eterna", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.X100VI
+    Regex("fuji|富士|acros|classic.?ch|classic.?neg|nostalgic|provia|velvia|eterna", RegexOption.IGNORE_CASE).containsMatchIn(name) -> DigitalCamera.X100VI
     else -> null
 }
 

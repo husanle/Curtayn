@@ -23,7 +23,10 @@ import java.nio.file.AtomicMoveNotSupportedException
 
 data class LutPreset(val film: Film, val medium: RecordingMedium, val camera: DigitalCamera?,
     val input: String, val needsAdapter: Boolean, val imported: Boolean, val group: String,
-    val asset: String? = null, val hash: String = "")
+    val asset: String? = null, val hash: String = "", val curator: String = "", val variant: String = "",
+    val cameras: Set<DigitalCamera> = camera?.let(::setOf) ?: emptySet()) {
+    fun matchesCamera(model: DigitalCamera) = cameras.isEmpty() || model in cameras
+}
 
 data class ImportReport(val added: Int, val duplicate: Int, val errors: List<String>, val ignored: Int)
 
@@ -49,7 +52,19 @@ class LutLibrary(private val context: Context) {
         return presets()
     }
 
-    fun presets(): List<LutPreset> = builtins + imported.values.sortedBy { it.film.label }
+    fun presets(): List<LutPreset> = builtins + imported.values
+        .filter { resolveKey(it.film.key) == it.film.key }.sortedBy { it.film.label }
+
+    /** An import from Duo.1 may now be bundled. Keep its selection without a duplicate card.
+     * Imports placed in a different medium keep their original route and private data. */
+    fun resolveKey(key: String?): String? {
+        if (key == null) return null
+        val previous = imported[key]
+        val hash = previous?.hash ?: key.takeIf { it.matches(Regex("user-[0-9a-f]{64}")) }
+            ?.removePrefix("user-") ?: return key
+        return builtins.firstOrNull { it.hash == hash && (previous == null || it.medium == previous.medium) }
+            ?.film?.key ?: key
+    }
 
     @Synchronized fun cube(film: Film): Cube {
         cache.remove(film.key)?.let { cache[film.key] = it; return it }
@@ -174,6 +189,7 @@ class LutLibrary(private val context: Context) {
             put("medium", p.medium.name); put("camera", p.camera?.name ?: "")
             put("input", p.input); put("needsAdapter", p.needsAdapter); put("group", p.group)
             put("hash", p.hash); put("credit", p.film.credit)
+            put("curator", p.curator); put("variant", p.variant); put("cameras", JSONArray(p.cameras.map { it.name }))
         }) }
         val temp = File(directory, "index.pending")
         temp.writeText(records.toString())
@@ -184,11 +200,22 @@ class LutLibrary(private val context: Context) {
         require(!user || j.getString("id").matches(Regex("user-[0-9a-f]{64}")))
         val medium = RecordingMedium.valueOf(j.getString("medium"))
         val camera = DigitalCamera.entries.firstOrNull { it.name == j.optString("camera") }
+        val cameras = j.optJSONArray("cameras")?.let { array ->
+            (0 until array.length()).mapNotNull { n -> DigitalCamera.entries.firstOrNull { it.name == array.optString(n) } }.toSet()
+        } ?: camera?.let(::setOf).orEmpty()
         val film = Film(j.getString("id"), j.getString("label"), j.getString("brand"),
-            if (j.optBoolean("mono")) "黑白风格" else if (medium == RecordingMedium.INSTANT) "彩色即显片" else "数码风格",
-            100, medium.title, null, null, j.optString("credit", "用户提供的本地 LUT · 来源未核验"), "", "local:" + j.optString("hash"))
-        return LutPreset(film, medium, camera, j.getString("input"), j.optBoolean("needsAdapter"), user,
-            j.optString("group", film.label), j.optString("asset").ifBlank { null }, j.optString("hash"))
+            if (j.optBoolean("mono")) "黑白风格" else when (medium) {
+                RecordingMedium.INSTANT -> "彩色即显片"
+                RecordingMedium.FILM -> "导入胶片风格"
+                RecordingMedium.SD -> "数码风格"
+            },
+            100, if (medium == RecordingMedium.FILM) "自定义" else medium.title, null, null,
+            j.optString("credit", "用户提供的本地 LUT · 来源未核验"), "", "local:" + j.optString("hash"))
+        val stock = if (medium == RecordingMedium.FILM) identifyFilmStock(film, j.optString("group")) else null
+        return LutPreset(if (stock == null) film else film.copy(iso = stock.iso), medium, camera,
+            j.getString("input"), j.optBoolean("needsAdapter"), user,
+            j.optString("group", film.label), j.optString("asset").ifBlank { null }, j.optString("hash"),
+            j.optString("curator"), j.optString("variant"), cameras)
     }
 
     private fun readLimited(input: InputStream, max: Int): ByteArray {

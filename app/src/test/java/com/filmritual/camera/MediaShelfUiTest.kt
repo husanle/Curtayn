@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import org.junit.Rule
 import org.junit.Test
@@ -45,12 +46,27 @@ class MediaShelfUiTest {
             compose.onAllNodesWithContentDescription("Leica M9 · 相机控制区", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         screenshot("digital-shelf")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("FUJIFILM X100VI"))
+        compose.onNodeWithTag("camera-model-list").performScrollToNode(hasText("FUJIFILM X100VI"))
         compose.waitUntil(timeoutMillis = 15000) {
             compose.onAllNodesWithContentDescription("FUJIFILM X100VI · 相机控制区", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("FUJIFILM X100VI · 相机控制区", useUnmergedTree = true).assertIsDisplayed()
         screenshot("digital-shelf-lower")
+        compose.onNodeWithText("Canon", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("camera-model-list").performScrollToNode(hasText("Canon PowerShot G12"))
+        compose.waitUntil(timeoutMillis = 15000) {
+            compose.onAllNodesWithContentDescription("Canon PowerShot G12 · 相机控制区", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Canon PowerShot G12 · 相机控制区", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("RICOH GR III").assertDoesNotExist()
+        screenshot("digital-canon-shelf")
+        compose.onNodeWithText("全部", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("camera-model-list").performScrollToNode(hasText("哈苏中画幅风格"))
+        compose.waitUntil(timeoutMillis = 15000) {
+            compose.onAllNodesWithContentDescription("哈苏中画幅风格 · 相机控制区", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("哈苏中画幅风格 · 相机控制区", useUnmergedTree = true).assertIsDisplayed()
+        screenshot("digital-hasselblad-shelf")
         compose.onNodeWithText("返回").performClick()
         compose.onNodeWithText("胶片", useUnmergedTree = true).performClick()
         compose.onNodeWithText("选择胶片相机").assertIsDisplayed()

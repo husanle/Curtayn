@@ -12,16 +12,19 @@ class DuoLutAssetsTest {
         val root = listOf(File("src/main/assets"), File("app/src/main/assets")).first(File::isDirectory)
         val metadata = File(root, "duo/looks.json").readText()
         val paths = Regex("\"asset\"\\s*:\\s*\"([^\"]+)\"").findAll(metadata).map { it.groupValues[1] }.toList()
-        assertEquals(13, paths.size)
+        assertEquals(312, paths.size)
+        assertEquals(paths.size, paths.toSet().size)
+        val dimensions = mutableSetOf<Int>()
         for (path in paths) {
             val cube = File(root, path).inputStream().use(Cube::readPacked)
-            assertEquals(path, 33, cube.size)
-            assertEquals(33 * 33 * 33 * 3, cube.rgb.size)
+            dimensions += cube.size
+            assertEquals(cube.size * cube.size * cube.size * 3, cube.rgb.size)
             if (path.contains("acros") || path.contains("-bw") || path.contains("hibw")) {
                 val grey = cube.sample(.9f, .3f, .12f)
                 assertTrue(path, grey.max() - grey.min() <= 3)
             }
         }
+        assertEquals(setOf(25, 32, 33), dimensions)
     }
     @Test(expected = IllegalArgumentException::class)
     fun trailingPackedDataIsRejected() {

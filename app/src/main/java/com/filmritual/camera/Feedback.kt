@@ -76,13 +76,14 @@ class Feedback(context: Context) {
 
     /** Independently synthesized references; these are not recordings of the pictured cameras. */
     fun direct(medium: RecordingMedium, camera: DigitalCamera, haptics: Boolean, audio: Boolean) {
-        if (haptics) pulse(if (medium == RecordingMedium.SD && camera == DigitalCamera.EOS5D2) Stroke.MIRROR else Stroke.CURTAIN)
+        if (haptics) pulse(if (medium == RecordingMedium.SD && camera in setOf(DigitalCamera.EOS5D2, DigitalCamera.CONTAX_N)) Stroke.MIRROR else Stroke.CURTAIN)
         if (!audio) return
         val clicks = when {
             medium == RecordingMedium.INSTANT -> listOf(Click(0, 760, .62), Click(30, 460, .38), Click(83, 280, .22))
-            camera == DigitalCamera.GR3 -> listOf(Click(0, 1330, .38), Click(10, 890, .22))
-            camera == DigitalCamera.M9 -> listOf(Click(0, 810, .6), Click(24, 490, .38))
-            camera == DigitalCamera.EOS5D2 -> listOf(Click(0, 560, .73), Click(34, 320, .55), Click(67, 810, .20))
+            camera in setOf(DigitalCamera.GR3, DigitalCamera.GR2, DigitalCamera.GR4, DigitalCamera.GRD, DigitalCamera.G12) -> listOf(Click(0, 1330, .38), Click(10, 890, .22))
+            camera in setOf(DigitalCamera.M9, DigitalCamera.M240, DigitalCamera.RD1) -> listOf(Click(0, 810, .6), Click(24, 490, .38))
+            camera in setOf(DigitalCamera.EOS5D2, DigitalCamera.CONTAX_N) -> listOf(Click(0, 560, .73), Click(34, 320, .55), Click(67, 810, .20))
+            camera == DigitalCamera.HASSELBLAD -> listOf(Click(0, 680, .42), Click(18, 430, .24))
             else -> listOf(Click(0, 1580, .34), Click(9, 1130, .16))
         }
         play("duo-${medium.name}-${camera.name}", .85f, 1f, clicks, camera.ordinal + 70)

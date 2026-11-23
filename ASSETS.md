@@ -4,7 +4,9 @@
 
 此分支沿用原有胶卷真实参考与可用的重绘缩略图。新增的 GR III、M9、EOS 5D II、X100VI 和即显控制区，以及 SD 卡图片，由 ImageGen 独立生成；它们是参考外观，不是官方产品界面。新增快门声音由代码合成，不是真机录音。
 
-`app/src/main/assets/duo/looks.json` 记录了 13 个用户提供的本地 LUT、文件哈希与输入说明。这些预设的来源身份及再分发授权未核验，当前分支和安装包仅供用户本地个人试用，未向 GitHub 发布。其他素材的原许可与署名仍按下文保留。
+`app/src/main/assets/duo/looks.json` 记录了 312 个去重后的用户本地 LUT、文件哈希、原路径、版本与输入说明。这些预设的来源身份及再分发授权未核验，当前分支和安装包仅供用户本地个人试用，未向 GitHub 发布。其他素材的原许可与署名仍按下文保留。
+
+Duo.2 增加 GR II、GR IV、GR Digital 系列、G12、M240、R-D1、Contax N Digital 及哈苏中画幅风格控制区，均为内置 ImageGen 生成的独立参考外观。哈苏 LUT 未注明型号，控制区以 X2D 为参考。胶片新增四张同样由内置 ImageGen 重绘的包装参考图：[Kodak 50D](https://www.kodak.com/en/motion/product/camera-films/50d-5203-7203/)、[250D](https://www.kodak.com/en/motion/product/camera-films/250d-5207-7207/)、[500T](https://www.kodak.com/en/motion/product/camera-films/500t-5219-7219/) 与 [LomoChrome Color ’92](https://shop.lomography.com/us/lomochrome-color-92-35-mm-iso-400)。电影卷采用片罐参考，未伪造原厂 135 分装卷壳。
 
 ## 胶卷、照片和重绘
 

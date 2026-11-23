@@ -9,6 +9,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -21,7 +23,7 @@ class LutLibraryIntegrationTest {
         val bad = File(context.cacheDir, "invalid.cube").apply { writeText("LUT_3D_SIZE 2\n0 0 0\n") }
         val good = File(context.cacheDir, "Custom_Look.CUBE").apply { writeText(identity) }
         val library = LutLibrary(context)
-        assertEquals(13, library.load().size)
+        assertEquals(312, library.load().size)
         val report = library.importDocuments(listOf(Uri.fromFile(bad), Uri.fromFile(good)), RecordingMedium.SD)
         assertEquals(1, report.added)
         assertEquals(1, report.errors.size)
@@ -44,5 +46,71 @@ class LutLibraryIntegrationTest {
         library.load()
         assertEquals(1, library.importDocuments(listOf(Uri.fromFile(source)), RecordingMedium.SD).added)
         assertTrue(library.presets().single { it.imported }.needsAdapter)
+    }
+
+    @Test fun fullBundleHasUniqueSourcesAndGuardsSpecializedInputs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val library = LutLibrary(context)
+        val presets = library.load()
+        assertEquals(312, presets.size)
+        assertEquals(312, presets.map { it.hash }.toSet().size)
+        assertEquals(13, presets.count { it.film.key.startsWith("duo-") })
+        assertEquals(RecordingMedium.entries.toSet(), presets.map { it.medium }.toSet())
+        for (camera in DigitalCamera.entries) {
+            assertTrue(camera.title, presets.any { it.medium == RecordingMedium.SD && camera in it.cameras && !it.needsAdapter })
+            context.assets.open("duo/${camera.plate}").use { assertTrue(it.read() >= 0) }
+        }
+        val hiBw = presets.single { it.film.key == "duo-gr3-hibw" }
+        assertTrue(hiBw.matchesCamera(DigitalCamera.GR2))
+        assertTrue(hiBw.matchesCamera(DigitalCamera.GR3))
+        assertFalse(hiBw.matchesCamera(DigitalCamera.G12))
+        val manifest = context.assets.open("duo/looks.json").bufferedReader().use { JSONArray(it.readText()) }
+        var sourceFiles = 0
+        for (i in 0 until manifest.length()) {
+            val metadata = manifest.getJSONObject(i)
+            val preset = presets.single { it.film.key == metadata.getString("id") }
+            sourceFiles += metadata.getJSONArray("sourcePaths").length()
+            if (metadata.getString("category") == "技术转换" ||
+                Regex("V-Log|Cinelike D2|Portrait", RegexOption.IGNORE_CASE).containsMatchIn(preset.input)) {
+                assertTrue(preset.film.label, preset.needsAdapter)
+            }
+            assertTrue(preset.group.isNotBlank())
+            assertFalse(preset.imported)
+        }
+        assertEquals(318, sourceFiles)
+    }
+
+    @Test fun upgradeResolvesPreviouslyImportedBundleAndPreservesDifferentMedium() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val initial = LutLibrary(context).apply { load() }
+        val film = initial.presets().first { it.medium == RecordingMedium.FILM && !it.needsAdapter }
+        val sd = initial.presets().first { it.medium == RecordingMedium.SD && !it.needsAdapter }
+        val directory = File(context.filesDir, "lut-library")
+        val index = JSONArray()
+        for (preset in listOf(film, sd)) {
+            val oldKey = "user-${preset.hash}"
+            context.assets.open(checkNotNull(preset.asset)).use { source ->
+                File(directory, "$oldKey.clut").outputStream().use { source.copyTo(it) }
+            }
+            index.put(JSONObject().apply {
+                put("id", oldKey); put("hash", preset.hash); put("label", "Old import")
+                put("brand", preset.film.brand); put("medium", RecordingMedium.FILM.name)
+                put("input", preset.input); put("group", preset.group)
+            })
+        }
+        File(directory, "index.json").writeText(index.toString())
+        val upgraded = LutLibrary(context)
+        val visible = upgraded.load()
+        assertEquals(313, visible.size)
+        assertEquals(film.film.key, upgraded.resolveKey("user-${film.hash}"))
+        assertEquals("user-${sd.hash}", upgraded.resolveKey("user-${sd.hash}"))
+        assertEquals(sd.film.key, upgraded.resolveKey(sd.film.key))
+        assertNull(upgraded.resolveKey(null))
+        assertEquals("custom-key", upgraded.resolveKey("custom-key"))
+        assertFalse(visible.any { it.film.key == "user-${film.hash}" })
+        assertEquals(RecordingMedium.FILM, visible.single { it.imported }.medium)
+        assertTrue(File(directory, "user-${film.hash}.clut").isFile)
+        val oldFilm = film.film.copy(key = "user-${film.hash}")
+        assertEquals(initial.cube(film.film).sample(.4f, .5f, .6f), upgraded.cube(oldFilm).sample(.4f, .5f, .6f))
     }
 }

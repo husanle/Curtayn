@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -335,13 +336,16 @@ private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
 }
 
 @Composable
-private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
+internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
     val current = app.picker ?: return
-    var brand by remember { mutableStateOf(current.brand) }
-    val shown = if (brand == "全部") app.films else app.films.filter { it.brand == brand }
-    val groups = shown.groupBy { app.metadata(it)?.group ?: it.key }.values.toList()
+    var brand by remember { mutableStateOf(app.filmBrand(current)) }
+    val shown = if (brand == "全部") app.films else app.films.filter { app.filmBrand(it) == brand }
+    val groups = shown.groupBy(app::filmGroupKey).values.toList()
+    val brands = listOf("全部") + app.films.map(app::filmBrand).distinct().sorted()
+    val brandStrip = rememberLazyListState()
     var versions by remember { mutableStateOf<List<Film>?>(null) }
     val cards = rememberLazyListState()
+    LaunchedEffect(brand, brands) { brandStrip.scrollToItem(brands.indexOf(brand).coerceAtLeast(0)) }
     LaunchedEffect(brand, app.films) {
         if (groups.isNotEmpty()) cards.scrollToItem(groups.indexOfFirst { current in it }.coerceAtLeast(0))
     }
@@ -350,14 +354,14 @@ private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
             FilmText(if (app.medium == RecordingMedium.INSTANT) "相纸" else "胶卷", color = paper, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
             Engraving(groups.size.toString(), muted, 10)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+        LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), state = brandStrip,
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (name in listOf("全部") + app.films.map(Film::brand).distinct().sorted()) {
+            items(brands, key = { it }) { name ->
                 Control(name, { brand = name }, brand == name)
             }
         }
-        LazyRow(state = cards, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(groups, key = { group -> app.metadata(group.first())?.group ?: group.first().key }) { group ->
+        LazyRow(Modifier.testTag("film-stock-list"), state = cards, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(groups, key = { group -> app.filmGroupKey(group.first()) }) { group ->
                 val film = group.firstOrNull { it == current } ?: group.first()
                 val selected = current in group
                 Column(Modifier.width(97.dp).clip(shape).background(ink).border(if (selected) 2.dp else 1.dp,
@@ -365,18 +369,18 @@ private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                         if (group.size > 1) versions = group else app.inspectFilm(film)
                     }.padding(5.dp)) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
-                    FilmText(film.label, color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
+                    FilmText(app.filmGroupLabel(film), color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                     FilmText(if (group.size > 1) "${group.size}" + app.text(" 个版本") else app.metadata(film)?.let { if (it.needsAdapter) "需要输入适配" else "本地预设" } ?: film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
             }
         }
-        FilmText(current.label, color = paper, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+        FilmText(app.filmVariantLabel(current), color = paper, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
             modifier = Modifier.padding(top = 7.dp))
         FilmText(app.metadata(current)?.input ?: (current.type + " · " + current.format + " · " + current.iso + " · " + current.badge),
             color = muted, fontSize = 10.sp)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Control("实拍与来源", { onOriginal(current) })
+            Control("图片与来源", { onOriginal(current) })
             Spacer(Modifier.weight(1f))
             Control("取消", app::cancelPicker)
             Control(if (current == app.activeFilm) "保留此卷" else if (app.medium == RecordingMedium.INSTANT) "装相纸" else "装卷", app::load, selected = true)
@@ -388,12 +392,12 @@ private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
         Dialog({ versions = null }) {
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).clip(shape).background(deck).padding(16.dp)) {
                 FilmText("选择版本", color = paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                LazyColumn(Modifier.weight(1f, fill = false)) {
+                LazyColumn(Modifier.weight(1f, fill = false).testTag("film-version-list")) {
                     items(candidates, key = Film::key) { candidate ->
                         TextButton({ app.inspectFilm(candidate); versions = null }, enabled = app.metadata(candidate)?.needsAdapter != true) {
                             Column(Modifier.fillMaxWidth()) {
-                                FilmText(candidate.label, color = paper, fontSize = 13.sp)
-                                FilmText(app.metadata(candidate)?.input.orEmpty(), color = muted, fontSize = 10.sp)
+                                FilmText(app.filmVariantLabel(candidate), color = paper, fontSize = 13.sp)
+                                FilmText(app.metadata(candidate)?.input ?: candidate.badge, color = muted, fontSize = 10.sp)
                             }
                         }
                     }
@@ -414,15 +418,18 @@ private fun ReferenceDialog(app: MainActivity, film: Film, dismiss: () -> Unit) 
     Dialog(dismiss) {
         Column(Modifier.clip(shape).background(deck).verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            FilmText(film.brand + " " + film.label, color = paper, fontWeight = FontWeight.Bold)
+            FilmText(app.filmBrand(film) + " " + app.filmGroupLabel(film), color = paper, fontWeight = FontWeight.Bold)
             bitmap?.let { Image(it.asImageBitmap(), app.text("胶卷或包装实拍"), Modifier.fillMaxWidth().heightIn(max = 290.dp)
                 .padding(vertical = 7.dp), contentScale = ContentScale.Fit) }
             FilmText(film.credit, color = muted, fontSize = 12.sp)
             app.metadata(film)?.let { FilmText(it.input, color = muted, fontSize = 12.sp) }
+            if (app.filmArtwork(film)?.startsWith("duo/film-") == true) {
+                FilmText("按厂商包装重绘，作为风格参考。", color = muted, fontSize = 11.sp)
+            }
             FilmText(if (bitmap == null) "查看厂商资料" else "以真实胶卷和包装为参考。", color = muted, fontSize = 11.sp)
             if (film.look != null) FilmText("使用独立制作的近似色彩曲线。", color = muted, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ app.openSource(film) }, enabled = film.source.isNotBlank()) { FilmText("来源页面") }
+                TextButton({ app.openSource(film) }, enabled = app.filmSource(film).isNotBlank()) { FilmText("来源页面") }
                 TextButton(dismiss) { FilmText("返回") }
             }
         }
