@@ -58,6 +58,14 @@ def camera_for(record):
     return ''
 
 
+def display_metadata(record):
+    """User-confirmed product identity; retain the original source path and hash."""
+    if re.search(r'\b(?:PR400L|Pro400L)\b', record['name'], re.I):
+        return (re.sub(r'\bPR400L\b', 'Pro400L', record['name'], flags=re.I),
+                'Fujifilm', re.sub(r'\bPR400L\b', 'Pro400L', record['family'], flags=re.I))
+    return record['name'], record['brand'], record['family']
+
+
 def needs_adapter(record, text):
     declared = ' '.join(re.findall(
         r'^\s*#\s*INPUT[_ ]?(?:GAMMA|PROFILE|COLORSPACE|COLOURSPACE)(?:\s*[:=]\s*|\s+)([^\r\n]+)$',
@@ -118,7 +126,8 @@ def main():
         edge, packed = packed_cube(text)
         medium = medium_for(record)
         camera = camera_for(record) if medium == 'SD' else ''
-        key, label, brand = 'bundle-' + sha, record['name'], record['brand']
+        key = 'bundle-' + sha
+        label, brand, group = display_metadata(record)
         if relative in legacy_by_path:
             old_key, label, brand, medium, camera, _ = legacy_by_path[relative]
             key = 'duo-' + old_key
@@ -132,7 +141,7 @@ def main():
         output.append(dict(
             id=key, label=label, brand=brand, medium=medium, camera=camera,
             cameras=sorted({camera_for(by_path[p]) for p in aliases[sha] if medium_for(by_path[p]) == 'SD'} - {''}) if medium == 'SD' else [],
-            input=input_note, needsAdapter=blocked, group=record['family'],
+            input=input_note, needsAdapter=blocked, group=group,
             asset='duo/luts/' + filename, hash=sha, edge=edge,
             packedSha256=hashlib.sha256(packed).hexdigest(),
             mono=bool(re.search(r'\b(?:bw|hibw|acros)\b|黑白', label, re.I)),
@@ -142,7 +151,7 @@ def main():
         seen.add(sha)
     assert len(output) == len(aliases)
     (args.output / 'looks.json').write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
-    known = {r['sha256']: dict(category=r['category'], brand=r['brand'], group=r['family'], input=r['input_basis']) for r in records}
+    known = {r['sha256']: dict(category=r['category'], brand=display_metadata(r)[1], group=display_metadata(r)[2], input=r['input_basis']) for r in records}
     (args.output / 'recognized-luts.json').write_text(json.dumps(known, ensure_ascii=False), encoding='utf-8')
     print(json.dumps(dict(
         presets=len(output), source_files=len(records), exact_duplicates_removed=len(records) - len(output),
