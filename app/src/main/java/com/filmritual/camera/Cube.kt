@@ -1,6 +1,8 @@
 package com.filmritual.camera
 
 import java.io.Reader
+import java.io.InputStream
+import java.io.DataInputStream
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -25,6 +27,14 @@ class Cube(val size: Int, val rgb: ByteArray) {
     }
 
     companion object {
+        fun readPacked(input: InputStream): Cube = DataInputStream(input.buffered()).use {
+            val edge = it.readInt().also { n -> require(n in 2..65) }
+            val bytes = ByteArray(edge * edge * edge * 3)
+            it.readFully(bytes)
+            require(it.read() == -1) { "Invalid packed LUT length" }
+            Cube(edge, bytes)
+        }
+
         fun fromLook(look: FilmLook): Cube {
             val edge = 17
             val rgb = ByteArray(edge * edge * edge * 3)

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -91,6 +92,7 @@ fun CameraScreen(app: MainActivity) {
         if (settings) SettingsDialog(app) { settings = false }
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
+        CubeImportDialog(app)
     }
 }
 
@@ -254,7 +256,7 @@ private fun LensBar(app: MainActivity) {
 
 @Composable
 private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
-    val canShoot = app.roll.phase == Phase.ARMED && app.camera.ready
+    val canShoot = app.roll.phase == Phase.ARMED && app.camera.ready && !app.importingCubes
     var isoDialog by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 6.dp).clip(shape).background(deck).border(1.dp, line, shape)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -318,17 +320,23 @@ private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
         }
     }
     val bitmap = prepared ?: image
-    Box(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap.asImageBitmap(), app.text(film.label + " · " + film.format), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    BoxWithConstraints(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
+        if (film.isCustomCube) FilmText("CUBE", color = brass, fontFamily = mono, fontWeight = FontWeight.Bold,
+            fontSize = if (maxWidth < 64.dp) 11.sp else 18.sp, maxLines = 1)
+        else if (bitmap != null) Image(bitmap.asImageBitmap(), app.text(film.label + " · " + film.format), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else FilmText(film.label, color = paper, fontSize = 10.sp, modifier = Modifier.padding(5.dp))
     }
 }
 
 @Composable
-private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
+internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
     val current = app.picker ?: return
     var brand by remember { mutableStateOf(current.brand) }
+    LaunchedEffect(current.brand) { brand = current.brand }
     val shown = if (brand == "全部") app.films else app.films.filter { it.brand == brand }
+    val brands = listOf("全部", "我的 CUBE") + app.films.map(Film::brand).filter { it != "我的 CUBE" }.distinct().sorted()
+    val brandStrip = rememberLazyListState()
+    LaunchedEffect(brand, brands) { brandStrip.scrollToItem(brands.indexOf(brand).coerceAtLeast(0)) }
     val cards = rememberLazyListState()
     LaunchedEffect(brand, app.films) {
         if (shown.isNotEmpty()) cards.scrollToItem(shown.indexOf(current).coerceAtLeast(0))
@@ -336,32 +344,52 @@ private fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 8.dp).clip(shape).background(deck).border(1.dp, line, shape).padding(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FilmText("胶卷", color = paper, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Control(if (app.importingCubes) "正在导入…" else "导入 CUBE", app::pickCubes,
+                enabled = app.libraryReady && !app.importingCubes && app.roll.phase != Phase.CAPTURING)
+            Spacer(Modifier.width(8.dp))
             Engraving(shown.size.toString() + " 卷", muted, 10)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+        LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), state = brandStrip,
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (name in listOf("全部") + app.films.map(Film::brand).distinct().sorted()) {
+            items(brands, key = { it }) { name ->
                 Control(name, { brand = name }, brand == name)
             }
         }
-        LazyRow(state = cards, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (shown.isEmpty()) FilmText("点击导入 CUBE，选择手机中的文件，可多选。", color = muted, fontSize = 12.sp,
+            modifier = Modifier.padding(vertical = 12.dp))
+        LazyRow(Modifier.testTag("cube-film-list"), state = cards, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(shown, key = Film::key) { film ->
                 val selected = film == current
                 Column(Modifier.width(97.dp).clip(shape).background(ink).border(if (selected) 2.dp else 1.dp,
-                    if (selected) brass else line, shape).clickable(role = Role.Button) { app.inspectFilm(film) }.padding(5.dp)) {
+                    if (selected) brass else line, shape).clickable(enabled = app.cubeInput(film)?.needsAdapter != true,
+                        role = Role.Button) { app.inspectFilm(film) }.padding(5.dp)) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(film.label, color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
-                    FilmText(film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
+                    FilmText(if (app.cubeInput(film)?.needsAdapter == true) "需要输入适配" else film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
             }
         }
         FilmText(current.label, color = paper, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
             modifier = Modifier.padding(top = 7.dp))
-        FilmText(current.type + " · " + current.format + " · " + current.iso + " · " + current.badge,
+        FilmText(app.cubeInput(current)?.description ?: (current.type + " · " + current.format + " · " + current.iso + " · " + current.badge),
             color = muted, fontSize = 10.sp)
+        if (current.isCustomCube) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FilmText("CUBE 强度", color = muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                FilmText("${(app.cubeStrength * 100).toInt()}%", color = brass, fontFamily = mono, fontSize = 11.sp)
+            }
+            Slider(app.cubeStrength, app::changeCubeStrength, Modifier.testTag("cube-strength"), enabled = app.roll.phase != Phase.CAPTURING,
+                colors = SliderDefaults.colors(thumbColor = brass, activeTrackColor = brass, inactiveTrackColor = line))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FilmText("附加颗粒", color = muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                FilmText("${(app.cubeGrain * 100).toInt()}%", color = muted, fontFamily = mono, fontSize = 11.sp)
+            }
+            Slider(app.cubeGrain, app::changeCubeGrain, Modifier.testTag("cube-grain"), enabled = app.roll.phase != Phase.CAPTURING,
+                colors = SliderDefaults.colors(thumbColor = brass, activeTrackColor = brass, inactiveTrackColor = line))
+        }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Control("实拍与来源", { onOriginal(current) })
+            Control(if (current.isCustomCube) "文件说明" else "实拍与来源", { onOriginal(current) })
             Spacer(Modifier.weight(1f))
             Control("取消", app::cancelPicker)
             Control(if (current == app.roll.film) "保留此卷" else "装卷", app::load, selected = true)
@@ -383,10 +411,13 @@ private fun ReferenceDialog(app: MainActivity, film: Film, dismiss: () -> Unit) 
             bitmap?.let { Image(it.asImageBitmap(), app.text("胶卷或包装实拍"), Modifier.fillMaxWidth().heightIn(max = 290.dp)
                 .padding(vertical = 7.dp), contentScale = ContentScale.Fit) }
             FilmText(film.credit, color = muted, fontSize = 12.sp)
-            FilmText(if (bitmap == null) "查看厂商资料" else "抽屉封面为实拍参考重绘。", color = muted, fontSize = 11.sp)
+            if (film.isCustomCube) {
+                FilmText(app.cubeInput(film)?.description.orEmpty(), color = muted, fontSize = 12.sp)
+                FilmText("已保存在本机，移动源文件后仍可使用。", color = muted, fontSize = 11.sp)
+            } else FilmText(if (bitmap == null) "查看厂商资料" else "抽屉封面为实拍参考重绘。", color = muted, fontSize = 11.sp)
             if (film.look != null) FilmText("使用独立制作的近似色彩曲线。", color = muted, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ app.openSource(film) }) { FilmText("来源页面") }
+                if (film.source.isNotBlank()) TextButton({ app.openSource(film) }) { FilmText("来源页面") }
                 TextButton(dismiss) { FilmText("返回") }
             }
         }

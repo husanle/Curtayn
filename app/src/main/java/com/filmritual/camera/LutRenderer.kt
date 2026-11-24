@@ -22,12 +22,12 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import kotlin.random.Random
 
-class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int, Throwable) -> Unit, private val onFrame: (Int) -> Unit) {
+class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int, Throwable) -> Unit, private val onFrame: (Int) -> Unit) {
     private val worker = HandlerThread("film-color").apply { start() }
     private val handler = Handler(worker.looper)
     private val executor = Executor { handler.post(it) }
     private val outputs = linkedMapOf<SurfaceOutput, Pair<Int, EGLSurface>>()
-    private val textures = mutableMapOf<Film, Int>()
+    private val textures = linkedMapOf<Film, Int>()
     private val inputMatrix = FloatArray(16)
     private val outputMatrix = FloatArray(16)
     private val identity = FloatArray(16).apply { android.opengl.Matrix.setIdentityM(this, 0) }
@@ -264,20 +264,23 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
         glActiveTexture(GL_TEXTURE2)
         glBindTexture(GL_TEXTURE_2D, current.grainTexture)
         glActiveTexture(GL_TEXTURE1)
-        val lutTexture = textures.getOrPut(selected.film) {
-            val cube = cubes.getValue(selected.film)
+        val lutTexture = textures.remove(selected.film)?.also { textures[selected.film] = it } ?: run {
+            val cube = cubeFor(selected.film)
             texture(GL_TEXTURE_3D).also {
                 val data = ByteBuffer.allocateDirect(cube.rgb.size).apply { put(cube.rgb); rewind() }
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
                 glTexImage3D(GL_TEXTURE_3D, 0, GL_RGB8, cube.size, cube.size, cube.size, 0, GL_RGB, GL_UNSIGNED_BYTE, data)
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 4)
+                textures[selected.film] = it
             }
         }
+        while (textures.size > 6) textures.remove(textures.keys.first())?.let { deleteTextures(it) }
         glBindTexture(GL_TEXTURE_3D, lutTexture)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(target, image)
         glUniform1i(glGetUniformLocation(program, "cameraImage"), 0)
         glUniform1i(glGetUniformLocation(program, "meterOnly"), if (raw) 1 else 0)
+        glUniform1f(glGetUniformLocation(program, "lookStrength"), selected.strength.coerceIn(0f, 1f))
         glUniform1i(glGetUniformLocation(program, "lutImage"), 1)
         glUniform1i(glGetUniformLocation(program, "grainImage"), 2)
         glUniformMatrix4fv(glGetUniformLocation(program, "transform"), 1, false, matrix, 0)
@@ -396,6 +399,7 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
                 uniform vec2 grainOrigin;
                 uniform highp uint grainSeed;
                 uniform bool meterOnly;
+                uniform float lookStrength;
                 in vec2 uv;
                 out vec4 pixel;
                 void main() {
@@ -403,7 +407,7 @@ class LutRenderer(private val cubes: Map<Film, Cube>, private val onError: (Int,
                     if (meterOnly) { pixel = vec4(incoming, 1.); return; }
                     float edge = float(textureSize(lutImage, 0).x);
                     vec3 coord = (clamp(incoming, 0., 1.)*(edge-1.)+.5)/edge;
-                    vec3 color = texture(lutImage, coord).rgb;
+                    vec3 color = mix(incoming, texture(lutImage, coord).rgb, lookStrength);
                     // Use photograph-wide coordinates so independently rendered tiles share one grain field.
                     vec2 position = gl_FragCoord.xy + grainOrigin;
                     float phase = float(grainSeed % 997u);

@@ -19,7 +19,8 @@ data class Film(
     val look: FilmLook? = null,
     val productCode: String? = null
 ) {
-    val badge get() = if (upstream != null) "Film-Luts" else "自制近似"
+    val isCustomCube get() = key.startsWith("cube-")
+    val badge get() = if (isCustomCube) "自定义 CUBE" else if (upstream != null) "Film-Luts" else "自制近似"
     val monochrome get() = type.startsWith("黑白")
     val hasPerforations get() = format.startsWith("135")
 
@@ -73,8 +74,8 @@ data class Grain(val strength: Float, val size: Float) {
     }
 }
 
-data class FilmRender(val film: Film, val iso: Int) {
-    val grain = Grain.at(iso, film.monochrome)
+data class FilmRender(val film: Film, val iso: Int, val strength: Float = 1f, val grainAmount: Float = 1f) {
+    val grain = Grain.at(iso, film.monochrome).let { it.copy(strength = it.strength * grainAmount.coerceIn(0f, 1f)) }
 }
 
 enum class Finder(val title: String, val style: String, val defaultShutter: Shutter) {

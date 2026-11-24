@@ -1,5 +1,9 @@
 # Curtayn
 
+当前分支 `feature/classic-cube-0.3.10` 是基于非 Duo 原版 `v0.3.9` 的 **Curtayn CUBE 0.3.10-cube.1**。保留原来的胶片取景、装卷、过片和 48 款胶卷，加入「选卷 → 导入 CUBE → 我的 CUBE」流程，支持多选文件、实时预览、强度与附加颗粒调节。
+
+使用独立包名 `com.filmritual.camera.cube`，可与原版和 Duo 并存。照片保存到 `Pictures/Curtayn CUBE`。[使用与构建说明](CUBE.md)。下方下载链接仍为原版 0.3.9；本分支尚未发布 GitHub Release。
+
 **[直接下载 APK · v0.3.9](https://github.com/husanle/Curtayn/releases/download/v0.3.9/Curtayn-0.3.9.apk)** · **[最新 Release](https://github.com/husanle/Curtayn/releases/latest)**
 
 手机用户点击「直接下载 APK」即可获取安装包，支持 Android 11 及以上。也可进入 Release，在 **Assets** 中选择 `Curtayn-0.3.9.apk`；`Source code` 是源码压缩包。Release 同时提供 SHA-256 校验文件。

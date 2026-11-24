@@ -98,9 +98,24 @@ class MainActivity : ComponentActivity() {
         private set
     var films by mutableStateOf(Film.originals)
         private set
+    private var catalog: List<Film> = Film.originals
+    private val cubeLibrary by lazy { CustomCubeLibrary(this) }
+    var libraryReady by mutableStateOf(false)
+        private set
+    var importingCubes by mutableStateOf(false)
+        private set
+    var cubeImportReport by mutableStateOf<CubeImportReport?>(null)
+        private set
+    var cubeStrength by mutableStateOf(1f)
+        private set
+    var cubeGrain by mutableStateOf(0f)
+        private set
+    fun cubeInput(film: Film) = cubeLibrary.find(film)?.input
     var tiles by mutableStateOf<Map<String, Bitmap>>(emptyMap())
         private set
-    private var cubes: Map<Film, Cube>? = null
+    private val cubePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) importCubeFiles(uris)
+    }
     var meteringSpot by mutableStateOf<Pair<Float, Float>?>(null)
         private set
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -132,6 +147,8 @@ class MainActivity : ComponentActivity() {
         haptics = preferences.getBoolean("haptics", true)
         hapticStrength = preferences.getFloat("hapticStrength", .84f).coerceIn(.35f, 1f)
         filmEdges = preferences.getBoolean("filmEdges", false)
+        cubeStrength = preferences.getFloat("cubeStrength", 1f).coerceIn(0f, 1f)
+        cubeGrain = preferences.getFloat("cubeGrain", 0f).coerceIn(0f, 1f)
         feedback.intensity = hapticStrength
         audio = preferences.getBoolean("audio", true)
         motionEnabled = preferences.getBoolean("motion", true)
@@ -145,17 +162,15 @@ class MainActivity : ComponentActivity() {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     val catalog = assets.open("films/catalog.tsv").reader().use(Film::readCatalog)
-                    val luts = catalog.associateWith { film ->
-                        film.look?.let(Cube::fromLook)
-                            ?: assets.open("luts/" + film.key + ".cube").reader().use(Cube::parse)
-                    }
-                    luts to Film.originals.map(Film::key).zip(atlas("materials/film-atlas.png")).toMap()
+                    Triple(catalog, cubeLibrary.load().map(CustomCube::film),
+                        Film.originals.map(Film::key).zip(atlas("materials/film-atlas.png")).toMap())
                 }
             }
-            loaded.onSuccess { (parsed, filmTiles) ->
-                films = parsed.keys.toList()
+            loaded.onSuccess { (loadedCatalog, customs, filmTiles) ->
+                catalog = loadedCatalog
+                films = catalog + customs
                 val oldKey = preferences.getString("film", null)
-                val film = films.firstOrNull { it.key == oldKey } ?: when (oldKey) {
+                val film = films.firstOrNull { it.key == oldKey && cubeInput(it)?.needsAdapter != true } ?: when (oldKey) {
                     "KODACHROME" -> Film.KODACHROME
                     "DELTA100" -> Film.DELTA100
                     "DELTA3200" -> Film.DELTA3200
@@ -163,7 +178,7 @@ class MainActivity : ComponentActivity() {
                 }
                 roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND)
                 filmIso = preferences.getInt("grainIso", film.iso).coerceIn(25, 3200)
-                cubes = parsed
+                libraryReady = true
                 tiles = filmTiles
                 connect()
             }
@@ -192,9 +207,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun connect() {
-        val luts = cubes ?: return
-        if (!permitted || pipeline != null) return
-        pipeline = CameraPipeline(this, this, preview, luts) { camera = it }.also { cameraPipeline ->
+        if (!libraryReady || !permitted || pipeline != null) return
+        pipeline = CameraPipeline(this, this, preview, cubeLibrary::cube) { camera = it }.also { cameraPipeline ->
             cameraPipeline.setFilm(currentRender())
             cameraPipeline.setMetering(meteringMode, meteringSpot)
             cameraPipeline.setCompatibleZoom(compatibleZoom)
@@ -352,18 +366,58 @@ class MainActivity : ComponentActivity() {
     }
 
     fun inspectFilm(film: Film) {
-        if (cubes == null || roll.phase == Phase.CAPTURING) return
+        if (!libraryReady || roll.phase == Phase.CAPTURING || cubeInput(film)?.needsAdapter == true) return
         picker = film
         previewFilm()
     }
     private fun currentRender(): FilmRender {
         val selected = picker ?: roll.film
-        return FilmRender(selected, if (selected == roll.film) filmIso else selected.iso)
+        return FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,
+            if (selected.isCustomCube) cubeStrength else 1f, if (selected.isCustomCube) cubeGrain else 1f)
     }
     private fun previewFilm() { pipeline?.setFilm(currentRender()) }
+    fun pickCubes() {
+        if (!libraryReady || importingCubes || roll.phase == Phase.CAPTURING) return
+        runCatching { cubePicker.launch(arrayOf("*/*")) }.onFailure {
+            cubeImportReport = CubeImportReport(emptyList(), 0, 0, listOf("无法打开系统文件选择器"))
+        }
+    }
+    fun importCubeFiles(uris: List<Uri>) {
+        if (!libraryReady || importingCubes || roll.phase == Phase.CAPTURING || uris.isEmpty()) return
+        importingCubes = true
+        lifecycleScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) { cubeLibrary.importFiles(uris) }
+                films = catalog + cubeLibrary.presets().map(CustomCube::film)
+                cubeImportReport = report
+                if (picker != null && roll.phase != Phase.CAPTURING) {
+                    report.added.firstNotNullOfOrNull { key -> films.firstOrNull { it.key == key && cubeInput(it)?.needsAdapter != true } }
+                        ?.let(::inspectFilm)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                films = catalog + cubeLibrary.presets().map(CustomCube::film)
+                cubeImportReport = CubeImportReport(emptyList(), 0, 0, listOf(error.message ?: "导入失败"))
+            } finally { importingCubes = false }
+        }
+    }
+    fun dismissCubeImport() { cubeImportReport = null }
+    fun changeCubeStrength(value: Float) {
+        if (!value.isFinite() || roll.phase == Phase.CAPTURING) return
+        cubeStrength = value.coerceIn(0f, 1f)
+        preferences.edit().putFloat("cubeStrength", cubeStrength).apply()
+        previewFilm()
+    }
+    fun changeCubeGrain(value: Float) {
+        if (!value.isFinite() || roll.phase == Phase.CAPTURING) return
+        cubeGrain = value.coerceIn(0f, 1f)
+        preferences.edit().putFloat("cubeGrain", cubeGrain).apply()
+        previewFilm()
+    }
     fun cancelPicker() { picker = null; previewFilm() }
     fun load() {
         val selected = picker ?: return
+        if (roll.phase == Phase.CAPTURING || cubeInput(selected)?.needsAdapter == true) return
         if (selected != roll.film) {
             roll = Roll(selected)
             filmIso = selected.iso
@@ -380,7 +434,7 @@ class MainActivity : ComponentActivity() {
         notice = null
     }
     fun shoot() {
-        if (picker != null || !camera.ready || roll.phase != Phase.ARMED) return
+        if (importingCubes || picker != null || !camera.ready || roll.phase != Phase.ARMED) return
         roll = roll.press()
         val style = shutter
         val useHaptics = haptics
@@ -405,7 +459,7 @@ class MainActivity : ComponentActivity() {
     fun openLast() {
         val image = saved ?: return
         runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(image.uri, "image/jpeg")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的「过片」中查看。" }
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的 Curtayn CUBE 中查看。" }
     }
     fun openSource(film: Film) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(film.source))) }

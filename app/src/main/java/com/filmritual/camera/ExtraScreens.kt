@@ -79,15 +79,16 @@ internal fun LanguageSettings(app: MainActivity) {
 @Composable
 internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
     var credits by remember { mutableStateOf(false) }
-    val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0.3.9" }
+    val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0.3.10-cube.1" }
     Dialog(dismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 700.dp).clip(shape).background(deck).padding(18.dp)) {
-            FilmText("Curtayn", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = paper)
+            FilmText(app.getString(R.string.app_name), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = paper)
             FilmText("v$version · Android ${android.os.Build.VERSION.RELEASE}", color = brass, fontSize = 12.sp)
             FilmText("先装一卷，拨一下，再按快门。", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
             HorizontalDivider(color = line)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                InfoSection("使用说明", "选择胶卷 → 拨杆过片 → 按住快门对焦，松手拍照。照片保存到 Pictures/过片。")
+                InfoSection("使用说明", "选择胶卷 → 拨杆过片 → 按住快门对焦，松手拍照。照片保存到 Pictures/Curtayn CUBE。")
+                InfoSection("自选 CUBE", "在选卷页导入手机中的 CUBE 文件，支持多选。我的 CUBE 可调强度与附加颗粒。导入文件在本机保存，卸载会清除。")
                 InfoSection("测光说明", "平均：全画面；中央权重：偏重中央；点测光：点击取景窗选点；高光权重：持续寻找亮部并优先测量。")
                 FilmText("点击右下测光符号切换模式。点测光可分别点击亮处和暗处，等待 EV 稳定后拍摄。", color = muted, fontSize = 12.sp)
                 FilmText("点测光每次点选计算一次曝光补偿，重新构图后再点选。中央权重和高光权重持续检测画面变化。", color = muted, fontSize = 12.sp)
