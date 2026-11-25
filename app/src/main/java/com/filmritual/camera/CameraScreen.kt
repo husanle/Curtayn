@@ -93,6 +93,7 @@ fun CameraScreen(app: MainActivity) {
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
         CubeImportDialog(app)
+    CubeInputHelpDialog(app)
     }
 }
 
@@ -320,11 +321,10 @@ private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
         }
     }
     val bitmap = prepared ?: image
-    BoxWithConstraints(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
-        if (film.isCustomCube) FilmText("CUBE", color = brass, fontFamily = mono, fontWeight = FontWeight.Bold,
-            fontSize = if (maxWidth < 64.dp) 11.sp else 18.sp, maxLines = 1)
+    Box(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
+        if (film.isCustomCube) DefaultFilmArt(film.key, app.text(film.label), Modifier.fillMaxSize())
         else if (bitmap != null) Image(bitmap.asImageBitmap(), app.text(film.label + " · " + film.format), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else FilmText(film.label, color = paper, fontSize = 10.sp, modifier = Modifier.padding(5.dp))
+        else if (film.image == null && prepared == null) DefaultFilmArt(film.key, app.text(film.label), Modifier.fillMaxSize())
     }
 }
 
@@ -361,12 +361,11 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
             items(shown, key = Film::key) { film ->
                 val selected = film == current
                 Column(Modifier.width(97.dp).clip(shape).background(ink).border(if (selected) 2.dp else 1.dp,
-                    if (selected) brass else line, shape).clickable(enabled = app.cubeInput(film)?.needsAdapter != true,
-                        role = Role.Button) { app.inspectFilm(film) }.padding(5.dp)) {
+                    if (selected) brass else line, shape).clickable(role = Role.Button) { app.inspectFilm(film) }.padding(5.dp)) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(film.label, color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
-                    FilmText(if (app.cubeInput(film)?.needsAdapter == true) "需要输入适配" else film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
+                    FilmText(if (app.cubeInput(film)?.needsAdapter == true) "待适配 · 点击说明" else film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
             }
         }

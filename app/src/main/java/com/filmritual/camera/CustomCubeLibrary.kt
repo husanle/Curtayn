@@ -19,7 +19,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-data class CustomCube(val film: Film, val input: InputBasis, val hash: String)
+data class CustomCube(val film: Film, val input: InputBasis, val hash: String, val inputHeader: String = "")
 data class CubeImportReport(val added: List<String>, val duplicates: Int, val ignored: Int, val errors: List<String>)
 private class CubeImportLimit(message: String) : IOException(message)
 
@@ -29,6 +29,15 @@ class CustomCubeLibrary(private val context: Context) {
     private val index = File(directory, "index.json")
     private val records = ConcurrentHashMap<String, CustomCube>()
     private val cache = linkedMapOf<String, Cube>()
+    private val adapters by lazy { context.assets.open("phone-input/index.json").bufferedReader().use { JSONObject(it.readText()) } }
+    private fun inputBasis(hash: String, name: String, header: String, previous: InputBasis? = null): InputBasis {
+        adapters.optJSONObject(hash)?.let { return InputBasis(it.getString("input"), false) }
+        if (Regex("Pre-LUT|Std_WDR", RegexOption.IGNORE_CASE).containsMatchIn(name))
+            return InputBasis("这是前置转换 LUT，需要搭配对应调色流程。", true)
+        return if (header.isNotBlank()) InputBasis.inspect(name, header)
+            else previous?.let { InputBasis.reassessStored(it.description, it.needsAdapter) }
+                ?: InputBasis.inspect(name, "")
+    }
 
     fun load(): List<CustomCube> {
         if (index.isFile) runCatching { JSONArray(index.readText()) }.getOrNull()?.let { array ->
@@ -37,8 +46,10 @@ class CustomCubeLibrary(private val context: Context) {
                 val hash = item.getString("hash").also { require(it.matches(Regex("[0-9a-f]{64}"))) }
                 val key = "cube-$hash"
                 if (File(directory, "$key.clut").isFile) {
+                    val header = item.optString("inputHeader")
                     records[key] = preset(hash, item.getString("label"), item.optString("source"),
-                        InputBasis(item.getString("input"), item.optBoolean("needsAdapter")))
+                        inputBasis(hash, item.getString("label"), header,
+                            InputBasis(item.getString("input"), item.optBoolean("needsAdapter"))), header)
                 }
             }
         }
@@ -53,7 +64,10 @@ class CustomCubeLibrary(private val context: Context) {
         val parsed = when {
             film.isCustomCube -> {
                 require(records.containsKey(film.key)) { "CUBE is not in the local library" }
-                File(directory, film.key + ".clut").inputStream().use(Cube::readPacked)
+                val preset = checkNotNull(records[film.key])
+                val asset = adapters.optJSONObject(preset.hash)?.getString("asset")
+                if (asset != null) context.assets.open(asset).use(Cube::readPacked)
+                else File(directory, film.key + ".clut").inputStream().use(Cube::readPacked)
             }
             film.look != null -> Cube.fromLook(film.look)
             else -> context.assets.open("luts/${film.key}.cube").reader().use(Cube::parse)
@@ -100,11 +114,16 @@ class CustomCubeLibrary(private val context: Context) {
                     val raw = checkNotNull(context.contentResolver.openInputStream(uri)).use { read(it) }
                     val hash = MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it.toInt() and 255) }
                     val key = "cube-$hash"
-                    if (records.containsKey(key)) { duplicates++; continue }
                     val text = raw.toString(Charsets.UTF_8)
+                    val header = text.take(16384)
+                    val previous = records[key]
+                    if (previous != null) {
+                        records[key] = previous.copy(input = inputBasis(hash, name, header), inputHeader = header)
+                        saveIndex(); duplicates++; continue
+                    }
                     val parsed = Cube.parse(text.reader())
                     val label = name.substringBeforeLast('.').trim().take(100).also { require(it.isNotBlank()) }
-                    val preset = preset(hash, label, name, InputBasis.inspect(name, text.take(16384)))
+                    val preset = preset(hash, label, name, inputBasis(hash, name, header), header)
                     val pending = File(directory, "$key.pending")
                     val target = File(directory, "$key.clut")
                     try {
@@ -127,15 +146,16 @@ class CustomCubeLibrary(private val context: Context) {
         return CubeImportReport(added, duplicates, ignored, errors.take(20))
     }
 
-    private fun preset(hash: String, label: String, source: String, basis: InputBasis) = CustomCube(
+    private fun preset(hash: String, label: String, source: String, basis: InputBasis, header: String) = CustomCube(
         Film("cube-$hash", label, "我的 CUBE", "自定义 CUBE", 100, "自定义 LUT", null, null,
-            source, "", "local:$hash"), basis, hash)
+            source, "", "local:$hash"), basis, hash, header)
 
     private fun saveIndex() {
         val array = JSONArray()
         records.values.forEach { preset -> array.put(JSONObject().apply {
             put("hash", preset.hash); put("label", preset.film.label); put("source", preset.film.credit)
             put("input", preset.input.description); put("needsAdapter", preset.input.needsAdapter)
+            put("inputHeader", preset.inputHeader)
         }) }
         val pending = File(directory, "index.pending")
         pending.writeText(array.toString())

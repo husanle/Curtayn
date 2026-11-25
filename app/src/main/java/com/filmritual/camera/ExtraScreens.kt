@@ -43,18 +43,14 @@ internal fun ImprintPreview(app: MainActivity, modifier: Modifier, displayScale:
 internal fun ImprintSettings(app: MainActivity) {
     FilmText("时间戳", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
     ImprintStyle.entries.forEach { style ->
-        Choice(style.title, when (style) {
-            ImprintStyle.OFF -> ""
-            ImprintStyle.NIKON -> "'26 11 22"
-            ImprintStyle.CANON -> "26  11  22"
-            ImprintStyle.FUJI -> "2026.11.22"
-        }, style == app.imprintStyle) { app.chooseImprint(style) }
+        Choice(style.title, DateImprint(style, false, Instant.parse("2026-11-22T12:00:00Z"), ZoneId.of("UTC")).text,
+            style == app.imprintStyle) { app.chooseImprint(style) }
     }
     if (app.imprintStyle != ImprintStyle.OFF) {
         Toggle("日期与时间", app.imprintTime, app::toggleImprintTime)
-        ImprintPreview(app, Modifier.fillMaxWidth().height(78.dp).clip(shape).background(Color(0xff353128)), displayScale = 7f, followCamera = false)
+        ImprintPreview(app, Modifier.fillMaxWidth().height(78.dp).clip(shape).background(Color(0xff353128)), displayScale = 9f, followCamera = false)
     }
-    FilmText("橙黄色日期背，固定在胶片横幅右下；竖拍随画面旋转。", color = muted, fontSize = 12.sp)
+    FilmText("晕染点阵日期戳，固定在胶片横幅右下；竖拍随画面旋转。", color = muted, fontSize = 12.sp)
     FilmText("样式为独立绘制的参考设计，与相机品牌无关联。", color = muted, fontSize = 11.sp,
         modifier = Modifier.padding(bottom = 10.dp))
 }
@@ -100,6 +96,7 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
                     TextButton({ app.openUrl("https://github.com/husanle/Curtayn") }) { FilmText("项目主页") }
                     TextButton({ app.openUrl("https://github.com/husanle/Curtayn/issues") }) { FilmText("反馈问题") }
                 }
+                DateBackReferenceLinks(app)
                 TextButton({ credits = true }) { FilmText("查看素材署名") }
                 InfoSection("镜头诊断", "系统未开放的镜头无法强制调用。诊断可用于排查小米等多摄机型。")
                 Toggle("兼容焦段切换", app.compatibleZoom, app::toggleCompatibleZoom)

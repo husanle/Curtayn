@@ -1,0 +1,7 @@
+{
+  "method": "Built-in image_gen imagegen",
+  "prompt": "Use case: one reusable production cutout bitmap for Android film-camera apps. Subject: a single physically realistic generic unbranded 135 / 35mm film cartridge, standing upright at a gentle three-quarter angle. Entire object centered and fully visible on a genuinely transparent background, generous 12% clear margin. Black plastic top and bottom caps, a short black central spool protruding at top, a matte neutral light-silver / white cylindrical label body with subtle paper texture and soft grey shading. A small film exit slit on its right; at most a very short dark almost-black film tab, no long colorful leader. The grey body will be recolored at runtime, so keep every body highlight neutral white/grey, caps neutral black, and no colored elements. Premium but ordinary product photography, soft upper-left light, tactile believable cylindrical form and correct cartridge proportions. No brand, no words, no numbers, no logos, no decorative circles, no box, no watermark, no fake manufacturer label, no background surface or cast scene. The image must remain readable as a tiny 40px thumbnail.",
+  "source": "C:\\Users\\huqin\\.codex\\generated_images\\01a203af-a510-75d1-a6d0-dd20f58fc556\\exec-b4d7ee16-a547-4213-8620-13df5a0db859.png",
+  "saved_asset": "app/src/main/res/drawable-nodpi/default_film_shell.png",
+  "usage": "Unbranded fallback; original artwork takes priority; Compose Modulate uses stable per-key palette; original alpha retained."
+}

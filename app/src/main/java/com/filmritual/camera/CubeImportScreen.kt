@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,4 +34,17 @@ internal fun CubeImportDialog(app: MainActivity) {
             TextButton(app::dismissCubeImport, Modifier.align(Alignment.End)) { FilmText("完成") }
         }
     }
+}
+
+@Composable
+internal fun CubeInputHelpDialog(app: MainActivity) {
+    val film = app.cubeInputHelp ?: return
+    AlertDialog(onDismissRequest = app::dismissCubeInputHelp,
+        title = { FilmText("输入适配说明") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilmText(film.label, fontWeight = FontWeight.Bold)
+            FilmText(app.cubeInput(film)?.description.orEmpty(), fontSize = 12.sp)
+            FilmText("此 CUBE 需要对应的 Log 或 HDR 输入，当前手机照片不能直接匹配。", fontSize = 12.sp)
+        } },
+        confirmButton = { TextButton(app::dismissCubeInputHelp) { FilmText("明白") } })
 }

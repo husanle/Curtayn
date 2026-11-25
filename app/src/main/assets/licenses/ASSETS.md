@@ -21,3 +21,8 @@ Curtayn 图标由 ImageGen 根据 Nikon FM2 顶板实拍重绘，取局部控制
 
 - [YahiaAngelo/Film-Luts @ af957b6](https://github.com/YahiaAngelo/Film-Luts/tree/af957b631a304e6be94778b96cb3395de3438e9f) 的 .cube 文件按应用胶卷编号命名。仓库 MIT 声明见 [film-luts-MIT.txt](film-luts-MIT.txt)。上游参考 [Pat David 的胶片模拟工作](https://patdavid.net/topics/film-emulation-presets/)及 [HaldCLUT 合集](https://github.com/NatronGitHub/clut)适用的 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)（合集另署名 Pavlov Dmitry、Michael Ezra）。感谢 [G’MIC](https://gmic.eu/color_presets/negative_color_sample_1.html) 的整理与转换。
 - 机身蒙皮采用独立生成的纹理。快门、拨杆与拨盘的外观和行程为交互模拟。
+
+
+## 通用胶卷与日期戳
+
+缺少对应图片的预设使用内置 ImageGen 生成的无品牌透明 135 卷壳，按预设键稳定随机换色。已有真实素材优先。日期戳采用原创晕染点阵，原厂资料仅作参考，详见 DATEBACK-REFERENCES.md；生成记录见 tools/default-film-generation.json。

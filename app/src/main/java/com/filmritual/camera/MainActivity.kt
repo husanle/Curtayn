@@ -111,6 +111,9 @@ class MainActivity : ComponentActivity() {
     var cubeGrain by mutableStateOf(0f)
         private set
     fun cubeInput(film: Film) = cubeLibrary.find(film)?.input
+    var cubeInputHelp by mutableStateOf<Film?>(null)
+        private set
+    fun dismissCubeInputHelp() { cubeInputHelp = null }
     var tiles by mutableStateOf<Map<String, Bitmap>>(emptyMap())
         private set
     private val cubePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -366,7 +369,8 @@ class MainActivity : ComponentActivity() {
     }
 
     fun inspectFilm(film: Film) {
-        if (!libraryReady || roll.phase == Phase.CAPTURING || cubeInput(film)?.needsAdapter == true) return
+        if (!libraryReady || roll.phase == Phase.CAPTURING) return
+        if (cubeInput(film)?.needsAdapter == true) { cubeInputHelp = film; return }
         picker = film
         previewFilm()
     }

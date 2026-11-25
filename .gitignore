@@ -16,3 +16,5 @@ local.properties
 /research/
 /promo/
 /Curtayn-Duo-LUTs.zip
+
+__pycache__/

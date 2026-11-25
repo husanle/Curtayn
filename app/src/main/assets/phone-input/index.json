@@ -1,0 +1,92 @@
+{
+  "9aea7d4446aec7a4eea9c1afaee0598f84e68124d92d8f644579f06449a9fa64": {
+    "asset": "phone-input/luts/9aea7d4446aec7a4eea9c1afaee0598f84e68124d92d8f644579f06449a9fa64.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "39a53bc965fc3701a76dadda7a326e8023e8b53a681ec32a848974e0962fcca3",
+    "source": [
+      "Vlog/阿莱ARRI vlog/IceBlue V-Log Legacy.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "2a39109446eacbf673676f76e226220f5cf0304991b0e6d8ca29e4d9b6d1d38a": {
+    "asset": "phone-input/luts/2a39109446eacbf673676f76e226220f5cf0304991b0e6d8ca29e4d9b6d1d38a.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "6b3f04842b197302a35eeededee0112cd8ee62fa2c343fc1002c0b211b128b2c",
+    "source": [
+      "Vlog/阿莱ARRI vlog/IceBlue V-Log.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "3b0c919b95bae1fb51be608d47e98e2922841cac8f088a93468fa75cd32ff945": {
+    "asset": "phone-input/luts/3b0c919b95bae1fb51be608d47e98e2922841cac8f088a93468fa75cd32ff945.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "3564a5bdf2aad1427f7db6e107f08a8f6e4f1bc0a59b22f92611eec75663c50e",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Jamaica V-Log Legacy.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "f6eb236fb3f8ce41ffe2a2b0036de15497f72575e2dc631599c2d9bc6e800a21": {
+    "asset": "phone-input/luts/f6eb236fb3f8ce41ffe2a2b0036de15497f72575e2dc631599c2d9bc6e800a21.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "069613990956f0c663dc7e4b5169a268551219c611f426d4f571b9598083dc65",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Jamaica V-Log.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "3026d455e951b64a7a0d67e94c9c6d13160abaa04748473c48d7e145c8291765": {
+    "asset": "phone-input/luts/3026d455e951b64a7a0d67e94c9c6d13160abaa04748473c48d7e145c8291765.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "b3ebeefacf903b5af247ab8940c72ea1583f1a9842b711f95d76422f541b1553",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Neutral V-Log Legacy.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "0123aa55344c1493beac31d8ad470dd28004a12f88c3f4099440f191d1b4c475": {
+    "asset": "phone-input/luts/0123aa55344c1493beac31d8ad470dd28004a12f88c3f4099440f191d1b4c475.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "09cbe518210371fe9c87c169115ec9ae7aa2e6a3091215d2166e78883028e343",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Neutral V-Log.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "6c3b14fccfa070e95f54b411037ad31cb15063323370820746bacd99b22efeb0": {
+    "asset": "phone-input/luts/6c3b14fccfa070e95f54b411037ad31cb15063323370820746bacd99b22efeb0.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "0e44d1749f91d9708975e2dc43e43744915bf8d11f3c514d78c5a065766cfe1c",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Tungsten V-Log Legacy.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "1d3e9e9fbe1ce996456077bc58ba487cc37c8df5cd1bbae6541a4b4f783d377e": {
+    "asset": "phone-input/luts/1d3e9e9fbe1ce996456077bc58ba487cc37c8df5cd1bbae6541a4b4f783d377e.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "42bc9712564bb367235b8a8aafc96d69b2edeb0651098ed64d9315e7fb33887f",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Tungsten V-Log.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "f1162402ecae146c88bb4a37509f4d89d41a1634fca18e75b88fc3213abf02c4": {
+    "asset": "phone-input/luts/f1162402ecae146c88bb4a37509f4d89d41a1634fca18e75b88fc3213abf02c4.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "d21bccb332bd7ec37cb7b635793d0c8ceab4f45ad0e142491a8aa1d15cd14b58",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Utopia V-Log Legacy.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  },
+  "25085ea3fe21ac0c75f37afa7170984f299ba92ccb84644f1dbdcec992e2bdad": {
+    "asset": "phone-input/luts/25085ea3fe21ac0c75f37afa7170984f299ba92ccb84644f1dbdcec992e2bdad.clut",
+    "input": "手机 SDR 近似适配 · Phantom V-Log 风格",
+    "sha256": "7a6284d3e1084a9578c48df47671ac6ee0e00191be939c9892f506d5d99b4f5f",
+    "source": [
+      "Vlog/阿莱ARRI vlog/Utopia V-Log.cube"
+    ],
+    "adaptation": "srgb-to-vgamut-vlog-v1"
+  }
+}

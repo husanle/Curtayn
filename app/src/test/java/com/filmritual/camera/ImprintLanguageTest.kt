@@ -12,8 +12,8 @@ class ImprintLanguageTest {
     @Test fun dateBackStylesUseCaptureTimeAndLocalCalendar() {
         assertEquals("'26 11 22", DateImprint(ImprintStyle.NIKON, false, midnight, shanghai).text)
         assertEquals("26  11  22", DateImprint(ImprintStyle.CANON, false, midnight, shanghai).text)
-        assertEquals("2026.11.22  00:05", DateImprint(ImprintStyle.FUJI, true, midnight, shanghai).text)
-        assertEquals("2026.11.21", DateImprint(ImprintStyle.FUJI, false, midnight, ZoneId.of("UTC")).text)
+        assertEquals("'26 11 22  00:05", DateImprint(ImprintStyle.FUJI, true, midnight, shanghai).text)
+        assertEquals("'26 11 21", DateImprint(ImprintStyle.FUJI, false, midnight, ZoneId.of("UTC")).text)
         assertEquals("", DateImprint(ImprintStyle.OFF, true, midnight, shanghai).text)
     }
 

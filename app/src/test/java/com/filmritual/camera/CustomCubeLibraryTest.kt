@@ -16,6 +16,58 @@ internal const val identityCube = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCubeLibraryTest {
+    @Test fun photoStyleHeaderSurvivesImportAndLegacyFlagsAreReassessed() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = File(context.cacheDir, "Mono.CUBE").apply { writeText("#LUMIXPHOTOSTYLE L.MONO\n" + identityCube) }
+        val library = CustomCubeLibrary(context).apply { load() }
+        assertEquals(1, library.importFiles(listOf(Uri.fromFile(source))).added.size)
+        val preset = library.presets().single()
+        assertFalse(preset.input.needsAdapter)
+        assertTrue(preset.input.description.contains("L.MONO"))
+        val index = File(context.filesDir, "custom-cubes/index.json")
+        val records = org.json.JSONArray(index.readText())
+        assertTrue(records.getJSONObject(0).getString("inputHeader").contains("L.MONO"))
+        records.getJSONObject(0).apply {
+            remove("inputHeader"); put("needsAdapter", true); put("input", "松下 L 基底，需要输入适配")
+        }
+        index.writeText(records.toString())
+        val upgraded = CustomCubeLibrary(context).apply { load() }
+        assertFalse(upgraded.presets().single().input.needsAdapter)
+        assertEquals(1, upgraded.importFiles(listOf(Uri.fromFile(source))).duplicates)
+        val restored = CustomCubeLibrary(context).load().single()
+        assertTrue(restored.inputHeader.contains("L.MONO"))
+        assertTrue(restored.input.description.contains("L.MONO"))
+        assertEquals(preset.film.key, restored.film.key)
+    }
+
+    @Test fun knownPhantomImportsUseVerifiedPhoneCacheAndKeepOriginalPrivateTable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val adapters = context.assets.open("phone-input/index.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        assertEquals(10, adapters.length())
+        val hash = adapters.keys().next()
+        val directory = File(context.filesDir, "custom-cubes").apply { mkdirs() }
+        val privateTable = File(directory, "cube-$hash.clut")
+        privateTable.outputStream().use { stream -> java.io.DataOutputStream(stream).use { out ->
+            out.writeInt(2); out.write(Cube.parse(identityCube.reader()).rgb)
+        } }
+        val original = privateTable.readBytes()
+        File(directory, "index.json").writeText(org.json.JSONArray().put(org.json.JSONObject().apply {
+            put("hash", hash); put("label", "Legacy Phantom"); put("input", "Log 基底，需要输入适配"); put("needsAdapter", true)
+        }).toString())
+        val library = CustomCubeLibrary(context)
+        val preset = library.load().single()
+        assertFalse(preset.input.needsAdapter)
+        assertTrue(preset.input.description.contains("近似适配"))
+        assertEquals(65, library.cube(preset.film).size)
+        assertArrayEquals(original, privateTable.readBytes())
+        adapters.keys().forEach { key ->
+            val metadata = adapters.getJSONObject(key)
+            val bytes = context.assets.open(metadata.getString("asset")).use { it.readBytes() }
+            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+            assertEquals(metadata.getString("sha256"), sha)
+            assertEquals(65, Cube.readPacked(bytes.inputStream()).size)
+        }
+    }
     @Test fun importValidatesEachFileAndWorksAfterSourceMovesAndLibraryReloads() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = File(context.cacheDir, "Personal.CUBE").apply { writeText(identityCube) }

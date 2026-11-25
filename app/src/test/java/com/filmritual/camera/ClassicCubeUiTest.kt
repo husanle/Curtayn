@@ -31,6 +31,28 @@ import java.io.File
 class ClassicCubeUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun blockedCubeTapShowsExplanation() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
+        val initial = compose.activity
+        val source = File(initial.cacheDir, "LogInput.cube").apply { writeText("#INPUTGAMMA N-Log\n" + identityCube) }
+        kotlinx.coroutines.runBlocking {
+            CustomCubeLibrary(initial).apply { load() }.importFiles(listOf(Uri.fromFile(source)))
+        }
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(timeoutMillis = 30000) {
+            shadowOf(Looper.getMainLooper()).idle(); compose.activity.libraryReady
+        }
+        val app = compose.activity
+        compose.runOnIdle {
+            app.chooseLanguage(LanguageChoice.CHINESE)
+            app.inspectFilm(app.films.single { it.label == "LogInput" })
+            app.setContent { MaterialTheme { CubeInputHelpDialog(app) } }
+        }
+        compose.onNodeWithText("输入适配说明").assertIsDisplayed()
+        compose.onNodeWithText("明白").performClick()
+        compose.runOnIdle { assertNull(app.cubeInputHelp) }
+    }
+
     @Test fun systemFilePickerLoadsCustomCubeAndSelectionSurvivesRestart() {
         compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
         compose.runOnIdle { compose.activity.chooseLanguage(LanguageChoice.CHINESE) }
