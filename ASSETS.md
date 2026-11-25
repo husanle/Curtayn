@@ -16,6 +16,10 @@ Duo.2 增加 GR II、GR IV、GR Digital 系列、G12、M240、R-D1、Contax N Di
 
 ## 色彩与颗粒
 
+### 通用胶卷与日期戳
+
+没有对应产品图片的预设使用内置 ImageGen 生成的无品牌透明 135 卷壳，运行时按预设键稳定随机换色；不作为真实商品包装。素材和提示记录见 [default-film-generation.json](tools/default-film-generation.json)。日期戳采用原创晕染点阵，原厂日期背资料仅作参考，见 [DATEBACK-REFERENCES.md](DATEBACK-REFERENCES.md)。
+
 24 个 `.cube` 来自 YahiaAngelo/Film-Luts 固定版本 `af957b6`。随包按 Curtayn 胶卷键命名，TSV 的 `upstream` 列记录上游路径。保留 Yahia 的 MIT 版权说明，同时保留 G’MIC、Pat David 等人的 HaldCLUT 来源及适用的 CC BY-SA 4.0。其余 24 款标为自制近似。 [固定版本](https://github.com/YahiaAngelo/Film-Luts/tree/af957b631a304e6be94778b96cb3395de3438e9f) · [Film-Luts MIT](app/src/main/assets/licenses/film-luts-MIT.txt) · [G’MIC](https://gmic.eu/color_presets/negative_color_sample_1.html) · [Pat David](https://patdavid.net/topics/film-emulation-presets/) · [HaldCLUT](https://github.com/NatronGitHub/clut) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 颗粒使用 Curtayn 自己的 GLES 实现。分开控制强度与尺寸，主要作用在中间调，参考 darktable。输出短边参与颗粒尺寸计算，参考 Newson 等人的跨分辨率渲染思路。grainifier 的实拍扫描示例用于观察颗粒。 [darktable](https://github.com/darktable-org/darktable/blob/master/src/iop/grain.c) · [Newson 等人的实现](https://github.com/alasdairnewson/film_grain_rendering) · [grainifier](https://github.com/grainifier/grainifier)

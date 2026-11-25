@@ -18,6 +18,27 @@ import java.io.File
 class LutLibraryIntegrationTest {
     private val identity = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
 
+    @Test fun legacyPhotoStyleIndexIsReassessedWithoutReimporting() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val directory = File(context.filesDir, "lut-library").apply { mkdirs() }
+        val records = JSONArray()
+        listOf("L.MONO", "V-Log", "Std_WDR").forEachIndexed { n, name ->
+            val hash = (n + 1).toString().repeat(64)
+            File(directory, "user-$hash.clut").outputStream().use { stream ->
+                java.io.DataOutputStream(stream).use { out -> out.writeInt(2); out.write(Cube.parse(identity.reader()).rgb) }
+            }
+            records.put(JSONObject().apply {
+                put("id", "user-$hash"); put("hash", hash); put("label", name); put("brand", "我的导入")
+                put("medium", "SD"); put("input", "松下 $name 基底，需要输入适配"); put("needsAdapter", true)
+            })
+        }
+        File(directory, "index.json").writeText(records.toString())
+        val presets = LutLibrary(context).load().filter { it.imported }.associateBy { it.film.label }
+        assertFalse(presets.getValue("L.MONO").needsAdapter)
+        assertTrue(presets.getValue("V-Log").needsAdapter)
+        assertTrue(presets.getValue("Std_WDR").needsAdapter)
+    }
+
     @Test fun importSkipsBadFileAndSurvivesReloadAndDuplicateImport() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bad = File(context.cacheDir, "invalid.cube").apply { writeText("LUT_3D_SIZE 2\n0 0 0\n") }
@@ -71,13 +92,30 @@ class LutLibraryIntegrationTest {
             val preset = presets.single { it.film.key == metadata.getString("id") }
             sourceFiles += metadata.getJSONArray("sourcePaths").length()
             if (metadata.getString("category") == "技术转换" ||
-                Regex("V-Log|Cinelike D2|Portrait", RegexOption.IGNORE_CASE).containsMatchIn(preset.input)) {
+                (preset.phoneAsset == null && Regex("V-Log", RegexOption.IGNORE_CASE).containsMatchIn(preset.input))) {
                 assertTrue(preset.film.label, preset.needsAdapter)
+            }
+            if (preset.phoneAsset != null) {
+                assertFalse(preset.needsAdapter)
+                assertEquals(65, library.cube(preset.film).size)
+                assertTrue(preset.appearsIn(RecordingMedium.SD))
             }
             assertTrue(preset.group.isNotBlank())
             assertFalse(preset.imported)
         }
         assertEquals(318, sourceFiles)
+        assertEquals(10, presets.count { it.phoneAsset != null })
+        assertEquals(15, presets.count { it.needsAdapter })
+        for (camera in DigitalCamera.entries) {
+            val selected = recommendedDigitalLook(presets, camera, null)!!
+            assertEquals(1, presets.count { camera in it.defaultFor })
+            assertTrue(camera.name, camera in selected.defaultFor)
+            assertTrue(camera in selected.cameras)
+            val custom = presets.first { it.medium == RecordingMedium.FILM && !it.needsAdapter }
+            assertEquals(custom, recommendedDigitalLook(presets, camera, custom.film.key))
+            val blocked = presets.first { it.needsAdapter }
+            assertEquals(selected, recommendedDigitalLook(presets, camera, blocked.film.key))
+        }
     }
 
     @Test fun upgradeResolvesPreviouslyImportedBundleAndPreservesDifferentMedium() {

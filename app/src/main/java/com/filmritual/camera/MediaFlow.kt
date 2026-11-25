@@ -249,16 +249,27 @@ private fun HardwarePlate(app: MainActivity, dial: () -> Unit) {
 internal fun DigitalLookDeck(app: MainActivity) {
     var query by remember { mutableStateOf("") }
     var versions by remember { mutableStateOf<List<LutPreset>?>(null) }
-    val shown = app.selectedLooks.filter { (it.film.label + " " + it.film.brand + " " + it.group).contains(query, true) }
+    var scope by remember(app.digitalCamera) { mutableStateOf(if (app.digitalFilm?.let(app::metadata)?.cameras?.contains(app.digitalCamera) == true) 0 else 1) }
+    val scoped = when (scope) {
+        0 -> app.looks.filter { app.digitalCamera in it.cameras }
+        2 -> app.looks.filter { it.imported }
+        else -> app.looks.toList()
+    }
+    val shown = scoped.filter { (it.film.label + " " + it.film.brand + " " + it.group).contains(query, true) }
     Column(Modifier.fillMaxWidth().clip(shape).background(deck).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilmText("色彩模式", color = paper, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Control("完成", { app.showDigitalPicker(false) }, selected = true)
         }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("机型推荐", "全部 CUBE", "我的导入").forEachIndexed { index, title ->
+                Control(title, { scope = index }, selected = scope == index)
+            }
+        }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 7.dp), singleLine = true,
             label = { FilmText("搜索风格或版本", fontSize = 11.sp) })
         LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            items(shown.groupBy(LutPreset::group).entries.toList(), key = { it.key }) { group ->
+            items(shown.groupBy { it.film.brand + " / " + it.group }.entries.toList(), key = { it.key }) { group ->
                 val active = group.value.any { it.film == app.digitalFilm }
                 val first = group.value.first()
                 Column(Modifier.width(140.dp).heightIn(min = 82.dp).clip(shape).background(ink)
@@ -266,7 +277,8 @@ internal fun DigitalLookDeck(app: MainActivity) {
                         if (group.value.size > 1) versions = group.value else app.chooseDigitalLook(first)
                     }.padding(11.dp)) {
                     FilmText(first.film.label, color = if (active) brass else paper, fontSize = 13.sp, maxLines = 2)
-                    FilmText(if (first.needsAdapter) "需要输入适配" else if (group.value.size > 1) "${group.value.size} 个版本" else if (first.imported) "我的导入" else "本地预设",
+                    FilmText(first.film.brand, color = muted, fontSize = 10.sp)
+                    FilmText(if (first.needsAdapter) "待适配 · 点击说明" else if (first.phoneAsset != null) "手机适配" else if (group.value.size > 1) "${group.value.size} 个版本" else if (first.imported) "我的导入" else "本地预设",
                         color = muted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
                 }
             }
@@ -284,7 +296,7 @@ internal fun DigitalLookDeck(app: MainActivity) {
                 FilmText("选择版本", color = paper, fontSize = 18.sp)
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(presets, key = { it.film.key }) { preset ->
-                        TextButton({ app.chooseDigitalLook(preset); if (!preset.needsAdapter) versions = null }, enabled = !preset.needsAdapter) {
+                        TextButton({ versions = null; app.chooseDigitalLook(preset) }) {
                             Column { FilmText(preset.film.label, color = paper); FilmText(preset.input, color = muted, fontSize = 10.sp) }
                         }
                     }
@@ -301,6 +313,20 @@ internal fun ImportActions(app: MainActivity) {
         Control(if (app.importing) "正在导入…" else "+ CUBE / ZIP", app::pickLuts, enabled = !app.importing && !app.busy)
         Control("导入文件夹", app::pickLutFolder, enabled = !app.importing && !app.busy)
     }
+}
+
+@Composable
+internal fun InputHelpDialog(app: MainActivity) {
+    val preset = app.inputHelp ?: return
+    AlertDialog(onDismissRequest = app::dismissInputHelp,
+        title = { FilmText("输入适配说明") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilmText(preset.film.label, fontWeight = FontWeight.Bold)
+            FilmText(preset.input, fontSize = 12.sp)
+            FilmText(if (preset.technical)
+                "这是前置转换 LUT，需要搭配对应调色流程。" else "此输入转换尚未提供，可先选择手机适配或普通风格。", fontSize = 12.sp)
+        } },
+        confirmButton = { TextButton(app::dismissInputHelp) { FilmText("明白") } })
 }
 
 @Composable

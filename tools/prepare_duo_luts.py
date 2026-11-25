@@ -12,6 +12,7 @@ import re
 import struct
 
 import numpy as np
+from adapt_phantom_luts import adapt_collection
 
 
 LEGACY = [
@@ -30,6 +31,8 @@ LEGACY = [
     ('polaroid-local', 'Polaroid', 'Polaroid', 'INSTANT', '', '宝丽莱/Polaroid.cube'),
 ]
 
+
+DEFAULTS = {'GR3': '理光GR逆向/GRlll负片/Ricoh_GR3_Negative_33_Rec709.cube', 'M9': 'LeicaM9CCD逆向/V3/LEICA_M9_STD_V3.cube', 'EOS5D2': '佳能5D2逆向建议浓度70%/Canon  5D Mark II STD.cube', 'X100VI': '英泽君/富士机内/CLASSIC CHROME-CC-JPG.cube', 'GR2': '理光GR逆向/GR II/Ricoh_GR2_POSI_33_Rec709 V2.cube', 'GR4': '理光GR逆向/GR4黄绿/Ricoh_GR4_CinemaGreen_33_Rec709.cube', 'GRD': 'GLOAM预设/标准版/GRD/POSITIVE.cube', 'G12': 'GLOAM预设/标准版/G12/NATURAL.cube', 'M240': '徕卡M240逆向/M240 Std.cube', 'RD1': '爱普生逆向/EPSON_RD1_STD_sRGB.cube', 'CONTAX_N': '康泰时N逆向/CONTAX N DIGITAL Standard.cube', 'HASSELBLAD': 'Hasselblad 哈苏 逆向/Hasselblad_HNCS.cube'}
 
 def medium_for(record):
     category, name = record['category'], record['name']
@@ -70,13 +73,13 @@ def needs_adapter(record, text):
     declared = ' '.join(re.findall(
         r'^\s*#\s*INPUT[_ ]?(?:GAMMA|PROFILE|COLORSPACE|COLOURSPACE)(?:\s*[:=]\s*|\s+)([^\r\n]+)$',
         text, re.I | re.M))
-    tags = re.findall(r'#\s*LUMIXPHOTOSTYLE\s+(\w+)', text, re.I)
+    tags = re.findall(r'#\s*LUMIXPHOTOSTYLE\s+([^\s#]+)', text, re.I)
     return bool(
         record['category'] == '技术转换'
-        or re.search(r'log|cinelike|cne|linear|hlg|st.?2084|\bpq\b|portrait', declared, re.I)
-        or any(tag.upper() != 'STD' for tag in tags)
+        or re.search(r'log|aces.?cc|linear|hlg|st.?2084|\bpq\b', declared, re.I)
+        or any(re.search(r'log|aces.?cc|linear|hlg|st.?2084|\bpq\b', tag, re.I) for tag in tags)
         or re.search(r'v[-_ ]?log|f[-_ ]?log|s[-_ ]?log|n[-_ ]?log|d[-_ ]?log|canon[-_ ]?log|logc', record['path'], re.I)
-        or re.search(r'V-Log|Cinelike D2|Portrait', record['input_basis'], re.I)
+        or re.search(r'V-Log', record['input_basis'], re.I)
     )
 
 
@@ -142,6 +145,7 @@ def main():
             id=key, label=label, brand=brand, medium=medium, camera=camera,
             cameras=sorted({camera_for(by_path[p]) for p in aliases[sha] if medium_for(by_path[p]) == 'SD'} - {''}) if medium == 'SD' else [],
             input=input_note, needsAdapter=blocked, group=group,
+            defaultFor=[model for model, path in DEFAULTS.items() if path in aliases[sha]],
             asset='duo/luts/' + filename, hash=sha, edge=edge,
             packedSha256=hashlib.sha256(packed).hexdigest(),
             mono=bool(re.search(r'\b(?:bw|hibw|acros)\b|黑白', label, re.I)),
@@ -150,9 +154,13 @@ def main():
         ))
         seen.add(sha)
     assert len(output) == len(aliases)
+    assert sum(len(p['defaultFor']) for p in output) == len(DEFAULTS)
+    assert all(not p['needsAdapter'] for p in output if p['defaultFor'])
     (args.output / 'looks.json').write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
     known = {r['sha256']: dict(category=r['category'], brand=display_metadata(r)[1], group=display_metadata(r)[2], input=r['input_basis']) for r in records}
     (args.output / 'recognized-luts.json').write_text(json.dumps(known, ensure_ascii=False), encoding='utf-8')
+    adapt_collection(args.output)
+    output = json.loads((args.output / 'looks.json').read_text(encoding='utf-8'))
     print(json.dumps(dict(
         presets=len(output), source_files=len(records), exact_duplicates_removed=len(records) - len(output),
         binary_bytes=sum((args.output / p['asset'].removeprefix('duo/')).stat().st_size for p in output),

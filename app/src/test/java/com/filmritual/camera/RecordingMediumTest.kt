@@ -23,8 +23,8 @@ class RecordingMediumTest {
         assertEquals(RecordingMedium.SD, mediumFor("", "Portrait daylight", RecordingMedium.SD))
     }
     @Test fun specializedInputsAreNotSilentlyTreatedAsStandard() {
-        assertTrue(InputBasis.inspect("look.cube", "#LUMIXPHOTOSTYLE CNED2").needsAdapter)
-        assertTrue(InputBasis.inspect("look.cube", "#LUMIXPHOTOSTYLE PORT").needsAdapter)
+        assertFalse(InputBasis.inspect("look.cube", "#LUMIXPHOTOSTYLE CNED2").needsAdapter)
+        assertFalse(InputBasis.inspect("look.cube", "#LUMIXPHOTOSTYLE PORT").needsAdapter)
         assertTrue(InputBasis.inspect("vlog_ETERNA.cube", "").needsAdapter)
         assertFalse(InputBasis.inspect("Canon Portrait.cube", "#LUMIXPHOTOSTYLE STD").needsAdapter)
         assertFalse(InputBasis.inspect("look.cube", "#INPUTGAMMA sRGB").needsAdapter)

@@ -24,8 +24,10 @@ import java.nio.file.AtomicMoveNotSupportedException
 data class LutPreset(val film: Film, val medium: RecordingMedium, val camera: DigitalCamera?,
     val input: String, val needsAdapter: Boolean, val imported: Boolean, val group: String,
     val asset: String? = null, val hash: String = "", val curator: String = "", val variant: String = "",
-    val cameras: Set<DigitalCamera> = camera?.let(::setOf) ?: emptySet()) {
+    val cameras: Set<DigitalCamera> = camera?.let(::setOf) ?: emptySet(), val phoneAsset: String? = null,
+    val defaultFor: Set<DigitalCamera> = emptySet(), val inputHeader: String = "", val technical: Boolean = false) {
     fun matchesCamera(model: DigitalCamera) = cameras.isEmpty() || model in cameras
+    fun appearsIn(route: RecordingMedium) = medium == route || (route == RecordingMedium.SD && phoneAsset != null)
 }
 
 data class ImportReport(val added: Int, val duplicate: Int, val errors: List<String>, val ignored: Int)
@@ -70,6 +72,7 @@ class LutLibrary(private val context: Context) {
         cache.remove(film.key)?.let { cache[film.key] = it; return it }
         val preset = (builtins + imported.values).firstOrNull { it.film.key == film.key }
         val parsed = when {
+            preset?.phoneAsset != null -> context.assets.open(preset.phoneAsset).use(Cube::readPacked)
             preset?.asset != null -> context.assets.open(preset.asset).use(Cube::readPacked)
             preset?.imported == true -> File(directory, film.key + ".clut").inputStream().use(Cube::readPacked)
             film.look != null -> Cube.fromLook(film.look)
@@ -90,8 +93,14 @@ class LutLibrary(private val context: Context) {
             val raw = readLimited(input, 24 * 1024 * 1024)
             val sha = MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it.toInt() and 255) }
             val key = "user-$sha"
-            if (imported.containsKey(key) || builtins.any { it.hash == sha }) { duplicate++; return }
             val text = raw.toString(Charsets.UTF_8)
+            imported[key]?.let { previous ->
+                val header = text.take(16384)
+                val basis = InputBasis.inspect(name, header)
+                imported[key] = previous.copy(input = basis.description, needsAdapter = previous.technical || basis.needsAdapter, inputHeader = header)
+                saveIndex(); duplicate++; return
+            }
+            if (builtins.any { it.hash == sha }) { duplicate++; return }
             val cube = Cube.parse(text.reader())
             val recognized = known.optJSONObject(sha)
             val category = recognized?.optString("category").orEmpty()
@@ -99,14 +108,13 @@ class LutLibrary(private val context: Context) {
             require(label.isNotBlank()) { "Missing file name" }
             val basis = InputBasis.inspect(name, text.take(16384))
             val inputBasis = recognized?.optString("input").takeUnless { it.isNullOrBlank() } ?: basis.description
-            val needsAdapter = basis.needsAdapter || category == "技术转换" ||
-                Regex("V-Log|Cinelike D2|Portrait", RegexOption.IGNORE_CASE).containsMatchIn(inputBasis)
+            val needsAdapter = basis.needsAdapter || category == "技术转换"
             val medium = mediumFor(category, label, if (cameraFor(label) != null) RecordingMedium.SD else fallback)
             val brand = recognized?.optString("brand").takeUnless { it.isNullOrBlank() } ?: "我的导入"
             val film = Film(key, label, brand, if (medium == RecordingMedium.SD) "数码风格" else if (medium == RecordingMedium.INSTANT) "彩色即显片" else "导入胶片风格",
                 100, if (medium == RecordingMedium.FILM) "自定义" else medium.title, null, null, "用户本地导入 · $name", "", "local:$sha")
             val preset = LutPreset(film, medium, if (medium == RecordingMedium.SD) cameraFor(label + " " + brand) else null,
-                inputBasis, needsAdapter, true, recognized?.optString("group").takeUnless { it.isNullOrBlank() } ?: label, hash = sha)
+                inputBasis, needsAdapter, true, recognized?.optString("group").takeUnless { it.isNullOrBlank() } ?: label, hash = sha, inputHeader = text.take(16384), technical = category == "技术转换")
             val target = File(directory, "$key.clut")
             val temp = File(directory, "$key.pending")
             try {
@@ -189,6 +197,7 @@ class LutLibrary(private val context: Context) {
             put("medium", p.medium.name); put("camera", p.camera?.name ?: "")
             put("input", p.input); put("needsAdapter", p.needsAdapter); put("group", p.group)
             put("hash", p.hash); put("credit", p.film.credit)
+            put("inputHeader", p.inputHeader); put("technical", p.technical)
             put("curator", p.curator); put("variant", p.variant); put("cameras", JSONArray(p.cameras.map { it.name }))
         }) }
         val temp = File(directory, "index.pending")
@@ -212,10 +221,20 @@ class LutLibrary(private val context: Context) {
             100, if (medium == RecordingMedium.FILM) "自定义" else medium.title, null, null,
             j.optString("credit", "用户提供的本地 LUT · 来源未核验"), "", "local:" + j.optString("hash"))
         val stock = if (medium == RecordingMedium.FILM) identifyFilmStock(film, j.optString("group")) else null
+        val header = j.optString("inputHeader")
+        val technical = j.optBoolean("technical") || j.optString("category") == "技术转换" ||
+            (user && Regex("Pre-LUT|Std_WDR", RegexOption.IGNORE_CASE).containsMatchIn(film.label))
+        val basis = if (!user) InputBasis(j.getString("input"), j.optBoolean("needsAdapter"))
+            else if (header.isNotBlank()) InputBasis.inspect(film.label, header)
+            else InputBasis.reassessStored(j.getString("input"), j.optBoolean("needsAdapter"))
+        val defaults = j.optJSONArray("defaultFor")?.let { array ->
+            (0 until array.length()).mapNotNull { n -> DigitalCamera.entries.firstOrNull { it.name == array.optString(n) } }.toSet()
+        }.orEmpty()
         return LutPreset(if (stock == null) film else film.copy(iso = stock.iso), medium, camera,
-            j.getString("input"), j.optBoolean("needsAdapter"), user,
+            basis.description, technical || basis.needsAdapter, user,
             j.optString("group", film.label), j.optString("asset").ifBlank { null }, j.optString("hash"),
-            j.optString("curator"), j.optString("variant"), cameras)
+            j.optString("curator"), j.optString("variant"), cameras,
+            if (user) null else j.optString("phoneAsset").ifBlank { null }, defaults, header, technical)
     }
 
     private fun readLimited(input: InputStream, max: Int): ByteArray {

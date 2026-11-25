@@ -1,4 +1,4 @@
-# Curtayn Duo 0.4.0-duo.3
+# Curtayn Duo 0.4.0-duo.4
 
 基于 `v0.3.9` 的独立试用分支。包名为 `com.filmritual.camera.duo`，应用名称为 Curtayn Duo。安装不会覆盖原版，也不会自动读取原版私有数据。
 
@@ -20,13 +20,13 @@ GR Digital 文件未注明具体代际，哈苏文件未注明具体型号，分
 
 ## 本地 LUT
 
-本版已内置整套个人 CUBE 包：318 个源文件按完整文件 SHA-256 去重为 312 个预设，胶片／电影风格 162 个、数码风格 147 个、即显风格 3 个。安装后可离线选用，无须导入外部 ZIP。29 个专用输入或技术转换条目暂不能启用，其余 283 个可作为风格试拍。
+本版已内置整套个人 CUBE 包：318 个源文件按完整文件 SHA-256 去重为 312 个预设，胶片／电影风格 162 个、数码风格 147 个、即显风格 3 个。安装后可离线选用，无须导入外部 ZIP。15 个未适配的 Log 或技术转换条目暂不能启用，点击会解释原因；其余 297 个可作为风格试拍。其中 10 个 Phantom/ARRI 创意风格使用新增的手机 SDR 近似适配。
 
 胶卷或色彩模式选择区的 `+ CUBE / ZIP` 可多选文件，也可选择“导入文件夹”。数据复制到分支版自己的私有库，之后移动原下载文件不影响使用。卸载会清除私有库，请保留原始 CUBE。
 
 导入会检查扩展名、3D 阶数、行数、数值与 DOMAIN；支持 2–65 阶纯 3D CUBE。使用完整文件哈希识别重复，并依据已盘点的 318 个文件索引、头标签与名称初分介质。无法判断时沿用当前介质。已识别的同系列冷暖、作者与历史版本在卡片内选择；单个文件损坏不会阻止其他普通文件导入。
 
-明确声明 Log、Cinelike D2、Portrait、Linear、HLG/PQ 等专用输入的文件可以入库，但本版不提供对应输入转换，不能直接启用。输入未知的预设标注为试拍；松下 Standard 也不等于手机原生颜色输出。
+明确声明未适配 Log、Linear、HLG/PQ 等输入的文件可入库，点击显示输入说明。Cinelike D2、Portrait、L.MONO 等 SDR 照片风格可在手机上试用，保留输入差异说明。旧私有索引中误禁用的普通照片风格会自动重新判断，重新导入同一文件也会刷新输入说明和头标签。输入未知的预设标注为试拍；松下 Standard 也不等于手机原生颜色输出。
 
 当前颜色管线为 SDR / 8 位 3D LUT 纹理；超出 0–1 的输出会被裁切。文件格式通过检查不代表已经校色，需在目标手机上检查肤色、灰阶和高光。
 
@@ -42,7 +42,7 @@ LUT 按需读取，CPU 缓存最多 8 个，GPU 纹理最多 6 个。换色彩�
 
 上述第三方预设的原目录名称与“逆向”等描述没有经过来源身份或再分发授权核验，因此本分支与安装包仅作用户个人本地试用，本次没有上传到 GitHub。富士色彩未绑定某款真实机型；X100VI 仅为界面参考。
 
-13 张机身控制区、SD 卡图片与四张胶片包装参考图使用内置 ImageGen 生成，位于 `app/src/main/assets/duo/`。按钮为真实 Compose 触区，控制区文字由程序绘制。原有真实胶卷参考和可用的重绘缩略图优先复用。新增 50D、250D、500T 按 Kodak 真实电影片罐重绘，LomoChrome Color ’92 按原版金色 35mm 卷壳重绘；它们是包装参考，不能作为 LUT 校色认证。缺少真实产品依据的文件保留文字，不编造包装。
+13 张机身控制区、SD 卡图片与四张胶片包装参考图使用内置 ImageGen 生成，位于 `app/src/main/assets/duo/`。按钮为真实 Compose 触区，控制区文字由程序绘制。原有真实胶卷参考和可用的重绘缩略图优先复用。新增 50D、250D、500T 按 Kodak 真实电影片罐重绘，LomoChrome Color ’92 按原版金色 35mm 卷壳重绘；它们是包装参考，不能作为 LUT 校色认证。没有对应图片的预设使用无品牌通用 135 卷壳，颜色按预设键稳定随机；已有真实素材优先。新增透明卷壳由内置 ImageGen 生成，程序只做运行时换色。
 
 新增数码与即显快门声使用代码合成，不是真机录音；胶片原录音与原图继续遵循 [ASSETS.md](ASSETS.md) 中的许可和署名。
 
@@ -57,3 +57,11 @@ LUT 按需读取，CPU 缓存最多 8 个，GPU 纹理最多 6 个。换色彩�
 UI 本地测试使用 Robolectric SDK 35，第一次运行需要下载测试运行库；它不验证真实相机、GPU 预览、测光或厂商镜头行为。真实拍摄需要在小米等目标手机上验收。
 
 发布 APK 使用独立 Duo 签名，密钥不放进仓库。后续更新应继续使用同一包名与签名，以保留分支版私有导入库。
+
+## Duo.4：机型默认、手机输入与日期戳
+
+选择数码机型时默认载入对应推荐 CUBE：GR II 正片、GR III 负片、GR IV CinemaGreen、GR Digital Positive、G12 Natural、M9/M240/R-D1/Contax N/5D II 标准、X100VI Classic Chrome、哈苏 HNCS。每台机型记住上次选择。色彩选择分“机型推荐 / 全部 CUBE / 我的导入”；全部列表允许跨机型以及胶片、即显色彩选择，SD 路线只改变色彩，不添加即显相纸边框。
+
+10 个 Phantom 创意 LUT 的原始文件针对 Panasonic V-Log/V-Gamut，不是 ARRI 原生输入。新增 tools/adapt_phantom_luts.py 将手机 sRGB 解码为线性 BT.709，再变换至 V-Gamut/V-Log 后采样原 LUT，预编译为 65³ RGB8；原始 312 份数表、13 个旧 ID 和文件哈希均保留。不能逆转手机已经做过的 HDR、局部色调映射或白平衡，因此明确标注“手机 SDR 近似适配”，不是相机色彩认证。技术性 Pre-LUT 不作创意风格开放。转换公式参照 [Panasonic 官方 V-Log/V-Gamut 文档](https://pro-av.panasonic.net/en/cinema_camera_varicam_eva/support/pdf/VARICAM_V-Log_V-Gamut.pdf) 与 [W3C sRGB 转换](https://www.w3.org/TR/css-color-4/#color-conversion-code)。
+
+日期改为晕染点阵，增加 Leica Mini 参考。位置和竖拍旋转保持原来的固定胶片坐标。详见 [日期背参考](DATEBACK-REFERENCES.md)，应用 Info 中也可打开原厂文档。通用卷壳透明 PNG 位于 app/src/main/res/drawable-nodpi/default_film_shell.png，生成提示记录在 tools/default-film-generation.json。

@@ -142,7 +142,10 @@ class MainActivity : ComponentActivity() {
         RecordingMedium.INSTANT -> instantFilm
         RecordingMedium.SD -> digitalFilm ?: Film.EKTAR
     }
-    val selectedLooks get() = looks.filter { it.medium == medium && (medium != RecordingMedium.SD || it.matchesCamera(digitalCamera)) }
+    var inputHelp by mutableStateOf<LutPreset?>(null)
+        private set
+    fun dismissInputHelp() { inputHelp = null }
+    val selectedLooks get() = looks.filter { it.appearsIn(medium) && (medium != RecordingMedium.SD || it.matchesCamera(digitalCamera)) }
     fun metadata(film: Film) = looks.firstOrNull { it.film.key == film.key }
     private fun filmStock(film: Film) = identifyFilmStock(film, metadata(film)?.group.orEmpty())
     fun filmBrand(film: Film) = filmStock(film)?.brand ?: canonicalFilmBrand(film.brand)
@@ -436,7 +439,8 @@ class MainActivity : ComponentActivity() {
     }
 
     fun inspectFilm(film: Film) {
-        if (!libraryReady || busy || metadata(film)?.needsAdapter == true) return
+        if (!libraryReady || busy) return
+        metadata(film)?.takeIf { it.needsAdapter }?.let { inputHelp = it; return }
         picker = film
         previewFilm()
     }
@@ -532,14 +536,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun restoreDigitalLook() {
-        val candidates = looks.filter { it.medium == RecordingMedium.SD && digitalCamera in it.cameras && !it.needsAdapter }
         val old = library.resolveKey(preferences.getString("digitalLook-${digitalCamera.name}", null))
-        digitalFilm = (looks.firstOrNull { it.film.key == old && !it.needsAdapter } ?: candidates.firstOrNull())?.film
+        digitalFilm = recommendedDigitalLook(looks, digitalCamera, old)?.film
     }
 
     fun showDigitalPicker(value: Boolean) { if (!busy) digitalPicker = value }
     fun chooseDigitalLook(value: LutPreset) {
-        if (busy || value.needsAdapter || value.medium != RecordingMedium.SD) return
+        if (busy) return
+        if (value.needsAdapter) { inputHelp = value; return }
         digitalFilm = value.film
         preferences.edit().putString("digitalLook-${digitalCamera.name}", value.film.key).apply()
         previewFilm()

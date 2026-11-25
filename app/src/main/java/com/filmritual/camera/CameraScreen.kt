@@ -101,6 +101,7 @@ fun CameraScreen(app: MainActivity) {
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
         ImportResultDialog(app)
+        InputHelpDialog(app)
     }
 }
 
@@ -331,7 +332,7 @@ private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
     Box(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
         val artwork = app.filmArtwork(film)
         if (artwork != null) AssetArt(artwork, app.text(film.label + " · " + film.format), Modifier.fillMaxSize(), ContentScale.Fit)
-        else FilmText(film.label, color = paper, fontSize = 10.sp, modifier = Modifier.padding(5.dp))
+        else DefaultFilmArt(film.key, app.text(film.label), Modifier.fillMaxSize())
     }
 }
 
@@ -365,13 +366,13 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                 val film = group.firstOrNull { it == current } ?: group.first()
                 val selected = current in group
                 Column(Modifier.width(97.dp).clip(shape).background(ink).border(if (selected) 2.dp else 1.dp,
-                    if (selected) brass else line, shape).clickable(enabled = group.any { app.metadata(it)?.needsAdapter != true }, role = Role.Button) {
+                    if (selected) brass else line, shape).clickable(role = Role.Button) {
                         if (group.size > 1) versions = group else app.inspectFilm(film)
                     }.padding(5.dp)) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(app.filmGroupLabel(film), color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
-                    FilmText(if (group.size > 1) "${group.size}" + app.text(" 个版本") else app.metadata(film)?.let { if (it.needsAdapter) "需要输入适配" else "本地预设" } ?: film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
+                    FilmText(if (group.size > 1) "${group.size}" + app.text(" 个版本") else app.metadata(film)?.let { if (it.needsAdapter) "待适配 · 点击说明" else if (it.phoneAsset != null) "手机适配" else "本地预设" } ?: film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
             }
         }
@@ -394,7 +395,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                 FilmText("选择版本", color = paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 LazyColumn(Modifier.weight(1f, fill = false).testTag("film-version-list")) {
                     items(candidates, key = Film::key) { candidate ->
-                        TextButton({ app.inspectFilm(candidate); versions = null }, enabled = app.metadata(candidate)?.needsAdapter != true) {
+                        TextButton({ versions = null; app.inspectFilm(candidate) }) {
                             Column(Modifier.fillMaxWidth()) {
                                 FilmText(app.filmVariantLabel(candidate), color = paper, fontSize = 13.sp)
                                 FilmText(app.metadata(candidate)?.input ?: candidate.badge, color = muted, fontSize = 10.sp)
