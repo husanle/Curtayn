@@ -17,11 +17,32 @@ import org.robolectric.annotation.GraphicsMode
 class DateBackRendererTest {
     private fun stamp(style: ImprintStyle) = DateImprint(style, false,
         Instant.parse("2026-11-25T12:30:00Z"), ZoneId.of("Asia/Shanghai"))
-    private fun render(style: ImprintStyle, background: Int, rotation: Int = 0): Bitmap =
+    private fun render(style: ImprintStyle, background: Int, rotation: Int = 0, brightness: Float = 1f): Bitmap =
         Bitmap.createBitmap(1600, 1000, Bitmap.Config.ARGB_8888).apply {
             eraseColor(background)
-            Canvas(this).drawFilmDateImprint(stamp(style), RectF(0f, 0f, 1600f, 1000f), rotation)
+            Canvas(this).drawFilmDateImprint(stamp(style).copy(brightness = brightness), RectF(0f, 0f, 1600f, 1000f), rotation)
         }
+
+    @Test fun brightnessChangesExposureAcrossAllStylesAndKeepsDefaultAppearance() {
+        fun energy(bitmap: Bitmap): Long {
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            return pixels.sumOf { (Color.red(it) + Color.green(it) + Color.blue(it)).toLong() }.also { bitmap.recycle() }
+        }
+        for (style in ImprintStyle.entries.filter { it != ImprintStyle.OFF }) {
+            val dim = energy(render(style, Color.BLACK, brightness = .35f))
+            val normal = energy(render(style, Color.BLACK))
+            val bright = energy(render(style, Color.BLACK, brightness = 2f))
+            assertTrue(style.name, dim > 0 && dim < normal && normal < bright)
+            assertEquals(0L, energy(render(style, Color.BLACK, brightness = 0f)))
+        }
+        val original = render(ImprintStyle.SOFT_DOT, Color.BLACK)
+        assertTrue(original.sameAs(render(ImprintStyle.SOFT_DOT, Color.BLACK, brightness = Float.NaN)))
+        assertTrue(original.sameAs(render(ImprintStyle.SOFT_DOT, Color.BLACK, brightness = Float.POSITIVE_INFINITY)))
+        assertTrue(render(ImprintStyle.SOFT_DOT, Color.BLACK, brightness = 2f)
+            .sameAs(render(ImprintStyle.SOFT_DOT, Color.BLACK, brightness = 9f)))
+        assertEquals(0f, normalizedImprintBrightness(-1f), 0f)
+    }
 
     @Test fun opticalDotsAreWarmSoftDeterministicAndFadeOnWhite() {
         for (style in ImprintStyle.entries.filter { it != ImprintStyle.OFF }) {

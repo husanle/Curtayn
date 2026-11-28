@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +16,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,13 +28,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ImprintPreview(app: MainActivity, modifier: Modifier, displayScale: Float = 1f, followCamera: Boolean = true) {
     val now by produceState(Instant.now()) {
         while (true) { value = Instant.now(); delay(1000) }
     }
-    val stamp = DateImprint(app.imprintStyle, app.imprintTime, now, ZoneId.systemDefault())
+    val stamp = DateImprint(app.imprintStyle, app.imprintTime, now, ZoneId.systemDefault(), app.imprintBrightness)
     Canvas(modifier) {
         drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawFilmDateImprint(stamp, android.graphics.RectF(0f, 0f, size.width, size.height),
@@ -48,6 +53,9 @@ internal fun ImprintSettings(app: MainActivity) {
     }
     if (app.imprintStyle != ImprintStyle.OFF) {
         Toggle("日期与时间", app.imprintTime, app::toggleImprintTime)
+        FilmText(app.text("时间戳亮度") + " ${(app.imprintBrightness * 100).roundToInt()}%", color = paper, fontSize = 13.sp)
+        Slider(value = app.imprintBrightness, onValueChange = app::chooseImprintBrightness, valueRange = 0f..2f,
+            modifier = Modifier.fillMaxWidth().testTag("imprint-brightness").semantics { contentDescription = app.text("时间戳亮度") })
         ImprintPreview(app, Modifier.fillMaxWidth().height(78.dp).clip(shape).background(Color(0xff353128)), displayScale = 9f, followCamera = false)
     }
     FilmText("晕染点阵日期戳，固定在胶片横幅右下；竖拍随画面旋转。", color = muted, fontSize = 12.sp)
