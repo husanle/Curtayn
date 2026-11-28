@@ -1,6 +1,7 @@
 package com.filmritual.camera
 
 internal val duoTranslations = mapOf(
+    "彩色 SD 卡" to "Color SD card",
     "胶片" to "Film", "拍立得" to "Instant", "SD 卡" to "SD card", "介质" to "Media",
     "装一卷，过片，再按快门" to "Load a roll. Wind. Release the shutter.",
     "选择即显片，拍完就出片" to "Pick instant film. Shoot. Make a print.",

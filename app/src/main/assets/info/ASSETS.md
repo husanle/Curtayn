@@ -2,6 +2,8 @@
 
 ## Duo 个人分支补充
 
+Duo.11 的彩色 SD 卡与 SD＋CF 叠卡图，由内置 ImageGen 独立生成。纸质标签使用应用自己的 CURTAYN 名称，数码入口为统一的 SD / CF 路线。原有第三方素材许可继续适用。
+
 Duo.8 新增五张局部机械面板，使用内置 ImageGen 参照实机独立重绘，保留各机型的材质与快门特征。为应用的色彩拨盘与设置重新布局，不是原厂控制固件。相纸条纹、色块、小字与细纹由本项目原创绘制，只用于选纸缩略图与成片，不出现在实时取景中。
 
 Duo.6 新增五张即显机身透明图，由内置 ImageGen 参照实机独立重绘。十个开放即显风格来自 YahiaAngelo/Film-Luts 固定提交 af957b631a304e6be94778b96cb3395de3438e9f，保留 Pat David / G’MIC 的 CC BY-SA 4.0 色彩来源与 MIT 转换声明；详见下方 INSTANT 署名。原 CUBE、编译变更和完整许可位于 assets/duo/instant-open。这些创意风格不是现代 Instax 实测校色文件。相纸尺寸按 Fuji 与 Polaroid 官方规格分别处理。

@@ -36,7 +36,8 @@ class InstantCameraUiTest {
         compose.onNodeWithText("Polaroid · Polaroid SX-70").performClick()
         compose.runOnIdle {
             state(app, "permitted", true)
-            state(app, "camera", CameraState(ready = true, current = 23, available = setOf(23), canSwitchCamera = true))
+            state(app, "camera", CameraState(ready = true, current = 23, available = setOf(23), canSwitchCamera = true,
+                lensLabels = mapOf(23 to "主摄")))
             app.chooseImprint(ImprintStyle.SOFT_DOT)
             val image = ImageView(app).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP

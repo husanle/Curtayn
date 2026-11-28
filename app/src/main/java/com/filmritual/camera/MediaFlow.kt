@@ -108,7 +108,7 @@ internal fun MediaShelf(app: MainActivity) {
                         val art = when (medium) {
                             RecordingMedium.FILM -> "films/ektar-100.jpg"
                             RecordingMedium.INSTANT -> "films/photos/fuji-fp-instant.webp"
-                            RecordingMedium.SD -> "duo/sd-card.png"
+                            RecordingMedium.SD -> "duo/sd-cf-stack.png"
                         }
                         Row(Modifier.fillMaxWidth().heightIn(min = 157.dp).clip(RoundedCornerShape(5.dp))
                             .background(deck).border(1.dp, line, RoundedCornerShape(5.dp))
@@ -130,6 +130,8 @@ internal fun MediaShelf(app: MainActivity) {
                 val medium = selected!!
                 Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Control("返回", { selected = null })
+                    if (medium == RecordingMedium.SD) AssetArt("duo/sd-card-color.png", app.text("彩色 SD 卡"),
+                        Modifier.padding(start = 10.dp).size(40.dp, 46.dp))
                     FilmText(when (medium) { RecordingMedium.FILM -> "选择胶片相机"; RecordingMedium.INSTANT -> "选择即显相机"; RecordingMedium.SD -> "选择数码相机" },
                         color = paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp))
                 }
@@ -369,7 +371,7 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
             LanguageSettings(app)
             Toggle("机械声音 · 媒体音量", app.audio, app::toggleAudio)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
-            Toggle("兼容焦段切换", app.compatibleZoom, app::toggleCompatibleZoom)
+            Toggle("兼容镜头切换", app.compatibleZoom, app::toggleCompatibleZoom)
             FilmText("机型为独立重绘参考外观，快门声为合成设计。", color = muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
             TextButton(dismiss, Modifier.align(Alignment.End)) { FilmText("完成") }
         }

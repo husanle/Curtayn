@@ -3,7 +3,7 @@ package com.filmritual.camera
 enum class RecordingMedium(val title: String, val caption: String) {
     FILM("胶片", "装一卷，过片，再按快门"),
     INSTANT("拍立得", "选择即显片，拍完就出片"),
-    SD("SD 卡", "选择数码相机，随时拍摄")
+    SD("SD / CF", "选择数码相机，随时拍摄")
 }
 
 enum class DigitalCamera(val title: String, val brand: String, val plate: String, val description: String, val shortTitle: String) {

@@ -32,13 +32,16 @@ class MediaShelfUiTest {
         compose.onNodeWithText("选择记录介质").assertIsDisplayed()
         compose.onNodeWithText("胶片", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("拍立得", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("SD 卡", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("SD / CF", useUnmergedTree = true).assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 15000) {
-            compose.onAllNodesWithContentDescription("SD 卡", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("SD / CF", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         screenshot("media-shelf")
-        compose.onNodeWithText("SD 卡", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("SD / CF", useUnmergedTree = true).performClick()
         compose.onNodeWithText("选择数码相机").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 15000) {
+            compose.onAllNodesWithContentDescription("彩色 SD 卡", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("RICOH GR III").assertIsDisplayed()
         compose.onNodeWithText("Leica M9").assertIsDisplayed()
         compose.onNodeWithText("选择记录介质").assertDoesNotExist()
