@@ -59,36 +59,6 @@ class Cube(val size: Int, val rgb: ByteArray) {
             return Cube(edge, rgb)
         }
 
-        fun parse(reader: Reader): Cube = reader.buffered().useLines { lines ->
-            var edge = 0
-            var index = 0
-            var buffer = ByteArray(0)
-            lines.forEach { line ->
-                val cleaned = line.substringBefore('#').trim().trimStart('\uFEFF')
-                if (cleaned.isEmpty()) return@forEach
-                val fields = cleaned.split(Regex("\\s+"))
-                when (fields[0]) {
-                    "TITLE" -> Unit
-                    "LUT_3D_SIZE" -> {
-                        require(edge == 0 && fields.size == 2)
-                        edge = fields[1].toInt().also { require(it in 2..65) }
-                        buffer = ByteArray(edge * edge * edge * 3)
-                    }
-                    "DOMAIN_MIN", "DOMAIN_MAX" -> {
-                        val bound = if (fields[0] == "DOMAIN_MIN") 0f else 1f
-                        require(fields.size == 4 && fields.drop(1).all { it.toFloat() == bound })
-                    }
-                    else -> {
-                        require(edge > 0 && fields.size == 3 && index <= buffer.size - 3)
-                        fields.forEach { field ->
-                            val value = field.toFloat().also { require(it.isFinite()) }
-                            buffer[index++] = (value.coerceIn(0f, 1f) * 255).roundToInt().toByte()
-                        }
-                    }
-                }
-            }
-            require(edge > 0 && index == buffer.size) { "Invalid .cube row count" }
-            Cube(edge, buffer)
-        }
+        fun parse(reader: Reader): Cube = reader.use { CubeReader.parse(it.readText()) }
     }
 }

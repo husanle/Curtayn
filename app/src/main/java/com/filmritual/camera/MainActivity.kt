@@ -40,6 +40,17 @@ class MainActivity : ComponentActivity() {
     private var pipeline: CameraPipeline? = null
     private lateinit var feedback: Feedback
     private lateinit var motion: MotionHint
+    private lateinit var horizonSensor: HorizonSensor
+    var autoAdvance by mutableStateOf(false)
+        private set
+    var horizonEnabled by mutableStateOf(true)
+        private set
+    internal var horizon by mutableStateOf<HorizonReading?>(null)
+        private set
+    var cubeToDelete by mutableStateOf<Film?>(null)
+        private set
+    var deleteCubeBusy by mutableStateOf(false)
+        private set
     private var feedbackPreview: Job? = null
     var camera by mutableStateOf(CameraState())
         private set
@@ -135,7 +146,7 @@ class MainActivity : ComponentActivity() {
         private set
     var importError by mutableStateOf<String?>(null)
         private set
-    val busy get() = directBusy || roll.phase == Phase.CAPTURING
+    val busy get() = deleteCubeBusy || directBusy || roll.phase == Phase.CAPTURING
     val canShoot get() = canExpose(medium, roll.phase, busy, camera.ready) && picker == null && !digitalPicker
     val activeFilm get() = when (medium) {
         RecordingMedium.FILM -> roll.film
@@ -201,6 +212,9 @@ class MainActivity : ComponentActivity() {
         }
         feedback = Feedback(this)
         motion = MotionHint(this) { shaky = it }
+        horizonSensor = HorizonSensor(this, { display?.rotation ?: 0 }) { horizon = it }
+        autoAdvance = preferences.getBoolean("autoAdvance", false)
+        horizonEnabled = preferences.getBoolean("horizonEnabled", true)
         independentFinder = preferences.getString("finder", null)?.let { enumOr(it, Finder.LEICA) }
         shutter = enumOr(preferences.getString("shutter", null), Shutter.FM2)
         brandLocked = preferences.getBoolean("brandLocked", true)
@@ -246,7 +260,7 @@ class MainActivity : ComponentActivity() {
                     "DELTA3200" -> Film.DELTA3200
                     else -> Film.EKTAR
                 }
-                roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND)
+                roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND).forAdvanceMode(autoAdvance)
                 filmIso = preferences.getInt("grainIso", film.iso).coerceIn(25, 3200)
                 val instantKey = library.resolveKey(preferences.getString("instantFilm", null))
                 instantFilm = (catalog.filter { it.type.contains("即显") } + looks.filter { it.medium == RecordingMedium.INSTANT }.map(LutPreset::film))
@@ -293,8 +307,9 @@ class MainActivity : ComponentActivity() {
         permitted = hasCamera()
         connect()
         if (motionEnabled) motion.start()
+        if (horizonEnabled) horizonSensor.start()
     }
-    override fun onPause() { feedbackPreview?.cancel(); motion.stop(); super.onPause() }
+    override fun onPause() { feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
     override fun onDestroy() { pipeline?.close(); feedback.close(); super.onDestroy() }
 
     fun chooseLens(equivalent: Int) {
@@ -463,12 +478,56 @@ class MainActivity : ComponentActivity() {
                 preferences.edit().putString("instantFilm", selected.key).putInt("instantFrames", 0).apply()
             }
         } else if (selected != roll.film) {
-            roll = Roll(selected)
+            roll = Roll(selected).forAdvanceMode(autoAdvance)
             filmIso = selected.iso
             storeRoll()
         }
         cancelPicker()
         notice = null
+    }
+    fun toggleAutoAdvance(value: Boolean) {
+        if (busy || medium != RecordingMedium.FILM) return
+        autoAdvance = value
+        roll = roll.forAdvanceMode(value)
+        preferences.edit().putBoolean("autoAdvance", value).apply()
+        storeRoll(); feedback.detent(dial, haptics, audio)
+    }
+    fun toggleHorizon(value: Boolean) {
+        horizonEnabled = value
+        preferences.edit().putBoolean("horizonEnabled", value).apply()
+        if (value) horizonSensor.start() else horizonSensor.stop()
+    }
+    fun requestCubeDelete(film: Film) {
+        if (!busy && !importing && metadata(film)?.imported == true) cubeToDelete = film
+    }
+    fun cancelCubeDelete() { if (!deleteCubeBusy) cubeToDelete = null }
+    fun confirmCubeDelete() {
+        val selected = cubeToDelete ?: return
+        if (busy || importing) return
+        deleteCubeBusy = true
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { check(library.delete(selected.key)) } }
+            if (result.isSuccess) {
+                looks = library.presets()
+                if (roll.film.key == selected.key) {
+                    roll = Roll(catalog.firstOrNull { it.key == Film.EKTAR.key } ?: Film.EKTAR).forAdvanceMode(autoAdvance)
+                    filmIso = roll.film.iso; storeRoll()
+                }
+                for (model in DigitalCamera.entries) {
+                    val key = "digitalLook-${model.name}"
+                    if (preferences.getString(key, null) == selected.key) preferences.edit().remove(key).apply()
+                }
+                if (digitalFilm?.key == selected.key) restoreDigitalLook()
+                if (instantFilm.key == selected.key) {
+                    instantFilm = catalog.first { it.type.contains("即显") }; instantFrames = 0
+                    preferences.edit().putString("instantFilm", instantFilm.key).putInt("instantFrames", 0).apply()
+                }
+                if (picker?.key == selected.key) picker = activeFilm
+                if (inputHelp?.film?.key == selected.key) inputHelp = null
+                previewFilm(); notice = "CUBE 已删除"
+            } else notice = "删除失败，请重试"
+            deleteCubeBusy = false; cubeToDelete = null
+        }
     }
     fun wind() {
         if (medium != RecordingMedium.FILM || picker != null || roll.phase != Phase.NEEDS_WIND || !camera.ready) return
@@ -494,7 +553,8 @@ class MainActivity : ComponentActivity() {
             if (captureMedium == RecordingMedium.FILM) feedback.exposed(style, useHaptics, useAudio)
             else feedback.direct(captureMedium, captureCamera, useHaptics, useAudio)
         }, { result ->
-            if (captureMedium == RecordingMedium.FILM) { roll = roll.complete(result.isSuccess); storeRoll() }
+            if (captureMedium == RecordingMedium.FILM) { roll = roll.complete(result.isSuccess, autoAdvance); storeRoll()
+                if (result.isSuccess && autoAdvance) feedback.wind(advance, haptics, audio) }
             else {
                 directBusy = false
                 if (result.isSuccess) {

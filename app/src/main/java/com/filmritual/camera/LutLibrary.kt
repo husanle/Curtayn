@@ -37,6 +37,7 @@ class LutLibrary(private val context: Context) {
     private val directory = File(context.filesDir, "lut-library").apply { mkdirs() }
     private val index = File(directory, "index.json")
     private val cache = linkedMapOf<String, Cube>()
+    private val deleted = ConcurrentHashMap.newKeySet<String>()
     private val imported = ConcurrentHashMap<String, LutPreset>()
     private var builtins: List<LutPreset> = emptyList()
     private val known by lazy {
@@ -68,7 +69,21 @@ class LutLibrary(private val context: Context) {
             ?.film?.key ?: key
     }
 
+    @Synchronized fun delete(key: String): Boolean {
+        val previous = imported.remove(key) ?: return false
+        try {
+            saveIndex()
+            val file = File(directory, "$key.clut")
+            check(!file.exists() || file.delete()) { "无法删除本地 CUBE" }
+        } catch (error: Exception) {
+            imported[key] = previous; saveIndex(); throw error
+        }
+        cache.remove(key); deleted += key
+        return true
+    }
+
     @Synchronized fun cube(film: Film): Cube {
+        if (film.key in deleted) return cube(Film.EKTAR)
         cache.remove(film.key)?.let { cache[film.key] = it; return it }
         val preset = (builtins + imported.values).firstOrNull { it.film.key == film.key }
         val parsed = when {
@@ -93,7 +108,7 @@ class LutLibrary(private val context: Context) {
             val raw = readLimited(input, 24 * 1024 * 1024)
             val sha = MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it.toInt() and 255) }
             val key = "user-$sha"
-            val text = raw.toString(Charsets.UTF_8)
+            val text = decodeCube(raw)
             imported[key]?.let { previous ->
                 val header = text.take(16384)
                 val basis = InputBasis.inspect(name, header)
@@ -124,6 +139,7 @@ class LutLibrary(private val context: Context) {
                 saveIndex()
             } catch (error: Exception) { imported.remove(key); target.delete(); throw error }
             finally { temp.delete() }
+            deleted.remove(key)
             added++
         }
         suspend fun document(uri: Uri, name: String) {

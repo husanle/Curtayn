@@ -278,6 +278,7 @@ internal fun DigitalLookDeck(app: MainActivity) {
                     }.padding(11.dp)) {
                     FilmText(first.film.label, color = if (active) brass else paper, fontSize = 13.sp, maxLines = 2)
                     FilmText(first.film.brand, color = muted, fontSize = 10.sp)
+                    if (group.value.size == 1 && first.imported) DeleteCubeChip(app, first.film)
                     FilmText(if (first.needsAdapter) "待适配 · 点击说明" else if (first.phoneAsset != null) "手机适配" else if (group.value.size > 1) "${group.value.size} 个版本" else if (first.imported) "我的导入" else "本地预设",
                         color = muted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
                 }
@@ -296,8 +297,11 @@ internal fun DigitalLookDeck(app: MainActivity) {
                 FilmText("选择版本", color = paper, fontSize = 18.sp)
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(presets, key = { it.film.key }) { preset ->
-                        TextButton({ versions = null; app.chooseDigitalLook(preset) }) {
-                            Column { FilmText(preset.film.label, color = paper); FilmText(preset.input, color = muted, fontSize = 10.sp) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton({ versions = null; app.chooseDigitalLook(preset) }, Modifier.weight(1f)) {
+                                Column { FilmText(preset.film.label, color = paper); FilmText(preset.input, color = muted, fontSize = 10.sp) }
+                            }
+                            if (preset.imported) DeleteCubeChip(app, preset.film)
                         }
                     }
                 }

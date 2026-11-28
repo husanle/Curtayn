@@ -102,6 +102,7 @@ fun CameraScreen(app: MainActivity) {
         original?.let { ReferenceDialog(app, it) { original = null } }
         ImportResultDialog(app)
         InputHelpDialog(app)
+    DeleteCubeDialog(app)
     }
 }
 
@@ -137,6 +138,8 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                     }
                     if (app.medium == RecordingMedium.SD) DigitalFinderOverlay(app.digitalCamera, focus, spot, touchOverlay)
                     else FinderOverlay(app.finder, app.camera.exposure, focus, spot, touchOverlay)
+                    if (app.horizonEnabled) HorizonOverlay(app.horizon, Modifier.matchParentSize())
+                    Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { HorizonToggle(app) }
                     Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Badge(when (app.medium) { RecordingMedium.FILM -> app.finder.style; RecordingMedium.INSTANT -> "INSTANT"; RecordingMedium.SD -> app.digitalCamera.title })
@@ -372,6 +375,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(app.filmGroupLabel(film), color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
+                    if (group.size == 1 && app.metadata(film)?.imported == true) DeleteCubeChip(app, film)
                     FilmText(if (group.size > 1) "${group.size}" + app.text(" 个版本") else app.metadata(film)?.let { if (it.needsAdapter) "待适配 · 点击说明" else if (it.phoneAsset != null) "手机适配" else "本地预设" } ?: film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
             }
@@ -395,11 +399,14 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                 FilmText("选择版本", color = paper, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 LazyColumn(Modifier.weight(1f, fill = false).testTag("film-version-list")) {
                     items(candidates, key = Film::key) { candidate ->
-                        TextButton({ versions = null; app.inspectFilm(candidate) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { TextButton({ versions = null; app.inspectFilm(candidate) }) {
                             Column(Modifier.fillMaxWidth()) {
                                 FilmText(app.filmVariantLabel(candidate), color = paper, fontSize = 13.sp)
                                 FilmText(app.metadata(candidate)?.input ?: candidate.badge, color = muted, fontSize = 10.sp)
                             }
+                        } }
+                        if (app.metadata(candidate)?.imported == true) DeleteCubeChip(app, candidate)
                         }
                     }
                 }

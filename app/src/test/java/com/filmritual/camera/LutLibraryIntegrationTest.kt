@@ -16,6 +16,25 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class LutLibraryIntegrationTest {
+    @Test fun flexibleImportDeleteReloadAndReimportNeverRemoveBuiltinsOrSource() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = File(context.cacheDir, "MyCurve.cube").apply {
+            writeBytes("#LUMIXPHOTOSTYLE L.MONO\nLUT_1D_SIZE 2\n1 0 0\n0 1 1\n".toByteArray(Charsets.UTF_16))
+        }
+        val library = LutLibrary(context).apply { load() }
+        assertFalse(library.delete("duo-gr3-negative"))
+        assertEquals(1, library.importDocuments(listOf(Uri.fromFile(source)), RecordingMedium.FILM).added)
+        val imported = library.presets().single { it.imported }
+        assertFalse(imported.needsAdapter)
+        assertEquals(listOf(191, 128, 191), library.cube(imported.film).sample(.25f, .5f, .75f))
+        assertTrue(library.delete(imported.film.key))
+        assertFalse(library.delete(imported.film.key))
+        assertTrue(source.isFile)
+        assertEquals(312, LutLibrary(context).load().size)
+        assertFalse(File(context.filesDir, "lut-library/${imported.film.key}.clut").exists())
+        assertEquals(1, library.importDocuments(listOf(Uri.fromFile(source)), RecordingMedium.FILM).added)
+        assertEquals(listOf(191, 128, 191), library.cube(imported.film).sample(.25f, .5f, .75f))
+    }
     private val identity = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
 
     @Test fun legacyPhotoStyleIndexIsReassessedWithoutReimporting() {

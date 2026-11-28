@@ -36,3 +36,8 @@ Duo.2 增加 GR II、GR IV、GR Digital 系列、G12、M240、R-D1、Contax N Di
 - 柯达 `400TX`、`TP` 与 `P3200TMZ` 核对 Kodak Professional Catalog L-9。彩色 `KR`、`KL`、`EB`、`GB` 查 F-507。历史版 `C`、`CX` 核对包装实拍。 [Kodak L-9](https://filmcolors.org/wp-content/uploads/2025/11/2003KodakProfessionalCatalog_L9.pdf) · [Kodak F-507](https://125px.com/docs/unsorted/kodak/f507ckic.pdf) · [Kodacolor II](https://commons.wikimedia.org/wiki/File:Kodacolor_II_Film.jpg) · [Kodacolor-X](https://commons.wikimedia.org/wiki/File:Kodacolor-X_35mm_Film_Cassette_%26_Box.jpg)
 
 型号代码保存在 TSV 的 `product_code` 列。边缘位置按应用的模拟扫描布局绘制，帧号由应用的装卷和拍摄计数生成。 [胶卷目录](app/src/main/assets/films/catalog.tsv)
+
+
+## M/A 过片模式选择件
+
+按用户提供的照片，用内置 ImageGen 重绘为透明黑色金属拨片。用于模式切换，轴孔内的 A/M 文字和两种位置由程序绘制。素材：app/src/main/res/drawable-nodpi/advance_mode_selector.png；提示记录：tools/advance-selector-generation.json。

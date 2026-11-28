@@ -129,9 +129,10 @@ enum class Phase { NEEDS_WIND, ARMED, CAPTURING }
 
 data class Roll(val film: Film, val frames: Int = 0, val phase: Phase = Phase.NEEDS_WIND) {
     fun wind() = if (phase == Phase.NEEDS_WIND) copy(phase = Phase.ARMED) else this
+    fun forAdvanceMode(automatic: Boolean) = if (automatic) wind() else this
     fun press() = if (phase == Phase.ARMED) copy(phase = Phase.CAPTURING) else this
-    fun complete(saved: Boolean) = if (phase != Phase.CAPTURING) this else if (saved) {
-        copy(frames = frames + 1, phase = Phase.NEEDS_WIND)
+    fun complete(saved: Boolean, automatic: Boolean = false) = if (phase != Phase.CAPTURING) this else if (saved) {
+        copy(frames = frames + 1, phase = if (automatic) Phase.ARMED else Phase.NEEDS_WIND)
     } else copy(phase = Phase.ARMED)
 }
 

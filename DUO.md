@@ -1,4 +1,4 @@
-# Curtayn Duo 0.4.0-duo.4
+# Curtayn Duo 0.4.0-duo.5
 
 基于 `v0.3.9` 的独立试用分支。包名为 `com.filmritual.camera.duo`，应用名称为 Curtayn Duo。安装不会覆盖原版，也不会自动读取原版私有数据。
 
@@ -24,7 +24,7 @@ GR Digital 文件未注明具体代际，哈苏文件未注明具体型号，分
 
 胶卷或色彩模式选择区的 `+ CUBE / ZIP` 可多选文件，也可选择“导入文件夹”。数据复制到分支版自己的私有库，之后移动原下载文件不影响使用。卸载会清除私有库，请保留原始 CUBE。
 
-导入会检查扩展名、3D 阶数、行数、数值与 DOMAIN；支持 2–65 阶纯 3D CUBE。使用完整文件哈希识别重复，并依据已盘点的 318 个文件索引、头标签与名称初分介质。无法判断时沿用当前介质。已识别的同系列冷暖、作者与历史版本在卡片内选择；单个文件损坏不会阻止其他普通文件导入。
+导入会检查扩展名、3D 阶数、行数、数值与 DOMAIN；支持 3D、1D、1D+3D 及范围归一，完整能力与限制见 CUBE-COMPATIBILITY.md。使用完整文件哈希识别重复，并依据已盘点的 318 个文件索引、头标签与名称初分介质。无法判断时沿用当前介质。已识别的同系列冷暖、作者与历史版本在卡片内选择；单个文件损坏不会阻止其他普通文件导入。
 
 明确声明未适配 Log、Linear、HLG/PQ 等输入的文件可入库，点击显示输入说明。Cinelike D2、Portrait、L.MONO 等 SDR 照片风格可在手机上试用，保留输入差异说明。旧私有索引中误禁用的普通照片风格会自动重新判断，重新导入同一文件也会刷新输入说明和头标签。输入未知的预设标注为试拍；松下 Standard 也不等于手机原生颜色输出。
 
@@ -65,3 +65,8 @@ UI 本地测试使用 Robolectric SDK 35，第一次运行需要下载测试运�
 10 个 Phantom 创意 LUT 的原始文件针对 Panasonic V-Log/V-Gamut，不是 ARRI 原生输入。新增 tools/adapt_phantom_luts.py 将手机 sRGB 解码为线性 BT.709，再变换至 V-Gamut/V-Log 后采样原 LUT，预编译为 65³ RGB8；原始 312 份数表、13 个旧 ID 和文件哈希均保留。不能逆转手机已经做过的 HDR、局部色调映射或白平衡，因此明确标注“手机 SDR 近似适配”，不是相机色彩认证。技术性 Pre-LUT 不作创意风格开放。转换公式参照 [Panasonic 官方 V-Log/V-Gamut 文档](https://pro-av.panasonic.net/en/cinema_camera_varicam_eva/support/pdf/VARICAM_V-Log_V-Gamut.pdf) 与 [W3C sRGB 转换](https://www.w3.org/TR/css-color-4/#color-conversion-code)。
 
 日期改为晕染点阵，增加 Leica Mini 参考。位置和竖拍旋转保持原来的固定胶片坐标。详见 [日期背参考](DATEBACK-REFERENCES.md)，应用 Info 中也可打开原厂文档。通用卷壳透明 PNG 位于 app/src/main/res/drawable-nodpi/default_film_shell.png，生成提示记录在 tools/default-film-generation.json。
+
+
+## Duo.5
+
+新增多格式 CUBE 兼容、删除自定义 CUBE、用户参考重绘的 M/A 过片模式切换件，以及可关闭的重力水平线。详见 [导入与辅助说明](CUBE-COMPATIBILITY.md)。
