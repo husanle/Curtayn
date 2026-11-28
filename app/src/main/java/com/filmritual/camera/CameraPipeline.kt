@@ -121,28 +121,33 @@ class CameraPipeline(
     fun setCompatibleZoom(enabled: Boolean) {
         if (captureInProgress || compatibleZoom == enabled) return
         compatibleZoom = enabled
+        unavailable = emptySet()
         zoomRequest++
         updateAvailable()
         if (provider != null) switchTo(mainLens ?: 0, force = true)
     }
 
     private fun zoomFocals(): Set<Int> {
-        val source = provider ?: return paths.keys
-        val base = fallbackPrimary?.equivalent?.takeIf { it.isFinite() && it > 0 } ?: return paths.keys
-        val info = runCatching { source.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrNull() ?: return paths.keys
-        val range = info.zoomState.value ?: return paths.keys
+        val source = provider ?: return emptySet()
+        val base = fallbackPrimary?.equivalent?.takeIf { it.isFinite() && it > 0 } ?: return emptySet()
+        val info = runCatching { source.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrNull() ?: return emptySet()
+        val range = info.zoomState.value ?: return emptySet()
         return compatibleFocals(base, range.minZoomRatio, range.maxZoomRatio, paths.keys)
     }
 
     private fun updateAvailable() {
-        show(state.copy(available = if (compatibleZoom) zoomFocals() else paths.keys - unavailable))
+        val native = paths.keys - unavailable
+        show(state.copy(available = native, lensLabels = nativeLensLabels(native, mainLens)))
     }
 
-    private fun changeZoom(equivalent: Int): Boolean {
+    private fun changeZoom(equivalent: Int?, nativeOnly: Boolean = false): Boolean {
         val session = camera ?: return false
-        val base = fallbackPrimary?.equivalent?.takeIf { it.isFinite() && it > 0 } ?: return false
         val range = session.cameraInfo.zoomState.value ?: return false
-        val ratio = (equivalent / base).toFloat().coerceIn(range.minZoomRatio, range.maxZoomRatio)
+        val ratio = if (nativeOnly) 1f else {
+            val base = fallbackPrimary?.equivalent?.takeIf { it.isFinite() && it > 0 } ?: return false
+            if (equivalent == null || equivalent !in compatibleFocals(base, range.minZoomRatio, range.maxZoomRatio, paths.keys)) return false
+            (equivalent / base).toFloat().coerceIn(range.minZoomRatio, range.maxZoomRatio)
+        }
         val request = ++zoomRequest
         val previous = state.current
         zoomPending = true
@@ -152,9 +157,8 @@ class CameraPipeline(
             if (closed || request != zoomRequest || session != camera) return@addListener
             zoomPending = false
             if (runCatching { future.get() }.isSuccess) {
-                val actual = kotlin.math.round(base * ratio).toInt()
-                if (previewReady) lastReady = actual
-                show(state.copy(ready = previewReady, current = actual, message = null))
+                if (previewReady) lastReady = equivalent
+                show(state.copy(ready = previewReady, current = equivalent, message = null))
             } else show(state.copy(ready = previewReady, current = previous, message = "变焦失败"))
         }, main)
         return true
@@ -224,9 +228,10 @@ class CameraPipeline(
     fun switchTo(equiv: Int, force: Boolean = false) {
         if (closed || captureInProgress || (!force && state.ready && state.current == equiv)) return
         val source = provider ?: return
-        if (!force && compatibleZoom && active == fallbackPrimary && changeZoom(equiv)) return
+        val useCompatible = compatibleZoom && equiv in zoomFocals()
+        if (!force && useCompatible && active == fallbackPrimary && changeZoom(equiv)) return
         zoomRequest++
-        val candidates = if (compatibleZoom) listOfNotNull(fallbackPrimary) else paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty()
+        val candidates = if (useCompatible) listOfNotNull(fallbackPrimary) else paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty()
         if (candidates.isEmpty() && (state.ready || (equiv != mainLens && equiv != 0))) return
         attempt++
         val request = attempt
@@ -327,7 +332,9 @@ class CameraPipeline(
                 show(state.copy(stillSize = still.resolutionInfo?.resolution,
                     photoRotation = it.cameraInfo.getSensorRotationDegrees(view.display?.rotation ?: android.view.Surface.ROTATION_0)))
                 updateAvailable()
-                if (compatibleZoom) changeZoom(equiv.takeIf { it > 0 } ?: mainLens ?: 1)
+                // Reset a directly bound module to its native view. Compatibility zoom is
+                // only used for a detected module that lies inside the logical camera range.
+                changeZoom(if (path != null) equiv else mainLens, nativeOnly = !useCompatible || path == null)
                 soundRequired = CameraInfo.mustPlayShutterSound()
                 handler.postDelayed({
                     if (!closed && generation == token && !state.ready) {
@@ -465,5 +472,5 @@ enum class Exposure { UNKNOWN, METERING, READY, LOW }
 data class CameraState(val ready: Boolean = false, val current: Int? = null, val available: Set<Int> = emptySet(),
     val message: String? = null, val exposure: Exposure = Exposure.UNKNOWN, val stillSize: Size? = null,
     val metering: MeteringStatus = MeteringStatus.WAITING, val meteringEv: Float? = null,
-    val photoRotation: Int = 90, val diagnostics: String = "")
+    val photoRotation: Int = 90, val diagnostics: String = "", val lensLabels: Map<Int, String> = emptyMap())
 data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)

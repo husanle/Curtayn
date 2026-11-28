@@ -128,7 +128,7 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                     Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Badge(app.finder.style)
-                        Badge((app.camera.current?.let { it.toString() + " mm EQ" } ?: "AUTO") + if (app.compatibleZoom) " · Z" else "")
+                        Badge(app.text(app.camera.lensLabel()))
                     }
                     Box(Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp,
                         top = 8.dp, bottom = if (app.imprintStyle == ImprintStyle.OFF) 8.dp else 38.dp)) { MeteringControl(app) }
@@ -233,11 +233,11 @@ private fun LensBar(app: MainActivity) {
     if (focalLengths.size > 3) {
         var choosing by remember { mutableStateOf(false) }
         Box {
-            Control((app.camera.current?.let { "${it}mm" } ?: "镜头") + " ▾",
+            Control(app.text(app.camera.lensLabel()) + " ▾",
                 { choosing = true }, selected = app.camera.current != null, enabled = enabled)
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 for (focal in focalLengths) {
-                    DropdownMenuItem(text = { FilmText("${focal} mm 等效") }, onClick = {
+                    DropdownMenuItem(text = { FilmText(app.camera.lensLabel(focal)) }, onClick = {
                         choosing = false
                         app.chooseLens(focal)
                     })
@@ -251,9 +251,9 @@ private fun LensBar(app: MainActivity) {
             val selected = app.camera.current == focal
             Box(Modifier.size(43.dp, 38.dp).clip(RoundedCornerShape(5.dp))
                 .background(if (selected) brass else ink).border(1.dp, if (selected) brass else line, RoundedCornerShape(5.dp))
-                .semantics { contentDescription = app.text("${focal} 毫米等效") }
+                .semantics { contentDescription = app.text(app.camera.lensLabel(focal)) }
                 .clickable(enabled = enabled, role = Role.Button) { app.chooseLens(focal) }, contentAlignment = Alignment.Center) {
-                Engraving("${focal}mm", if (selected) ink else paper, 11)
+                FilmText(app.camera.lensLabel(focal), color = if (selected) ink else paper, fontSize = 10.sp, maxLines = 1)
             }
         }
     }
@@ -490,8 +490,8 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                             color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
                         ImprintSettings(app)
                         HorizontalDivider(color = line)
-                        Toggle("兼容焦段切换", app.compatibleZoom, app::toggleCompatibleZoom)
-                        FilmText("使用逻辑相机变焦切换焦段，实际物理镜头由系统决定。适合物理镜头切换无效的机型。", color = muted, fontSize = 12.sp)
+                        Toggle("兼容镜头切换", app.compatibleZoom, app::toggleCompatibleZoom)
+                        FilmText("直接切换无效时开启，列表仍只显示手机实际开放的镜头。", color = muted, fontSize = 12.sp)
                     }
                     5 -> LanguageSettings(app)
                 }

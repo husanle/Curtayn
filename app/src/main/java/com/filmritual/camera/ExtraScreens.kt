@@ -99,8 +99,8 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
                 DateBackReferenceLinks(app)
                 TextButton({ credits = true }) { FilmText("查看素材署名") }
                 InfoSection("镜头诊断", "系统未开放的镜头无法强制调用。诊断可用于排查小米等多摄机型。")
-                Toggle("兼容焦段切换", app.compatibleZoom, app::toggleCompatibleZoom)
-                FilmText("使用逻辑相机变焦切换焦段，实际物理镜头由系统决定。适合物理镜头切换无效的机型。", color = muted, fontSize = 12.sp)
+                Toggle("兼容镜头切换", app.compatibleZoom, app::toggleCompatibleZoom)
+                FilmText("直接切换无效时开启，列表仍只显示手机实际开放的镜头。", color = muted, fontSize = 12.sp)
                 FilmText("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", color = paper, fontSize = 12.sp,
                     modifier = Modifier.padding(top = 10.dp))
                 FilmText(app.camera.diagnostics.ifBlank { "尚未连接相机" }, fontFamily = mono, color = muted, fontSize = 10.sp)

@@ -97,7 +97,8 @@ private val translations = mapOf(
     "镜头诊断" to "Lens diagnostics", "复制诊断" to "Copy diagnostics", "诊断已复制" to "Diagnostics copied",
     "尚未连接相机" to "Camera not connected", "系统未开放的镜头无法强制调用。诊断可用于排查小米等多摄机型。" to "Lenses hidden by the system cannot be forced open. Diagnostics help investigate multi-camera devices.",
     "镜头切换失败，已返回可用镜头" to "Lens unavailable; returned to a working lens",
-    "兼容焦段切换" to "Compatible zoom switching", "使用逻辑相机变焦切换焦段，实际物理镜头由系统决定。适合物理镜头切换无效的机型。" to "Switch focal lengths using logical-camera zoom. The system chooses the physical lens. Try this if direct lens switching has no effect.",
+    "兼容镜头切换" to "Compatible lens switching", "直接切换无效时开启，列表仍只显示手机实际开放的镜头。" to "Enable if direct switching fails. The list still contains only cameras exposed by the phone.",
+    "主摄" to "Main", "超广角" to "Ultra-wide", "长焦" to "Tele", "自拍" to "Selfie",
     "兼容变焦" to "Compatible zoom", "物理镜头" to "Physical lens", "变焦失败" to "Zoom failed",
     "已请求镜头" to "Requested lens", "返回可用镜头" to "Returned to working lens"
 )
