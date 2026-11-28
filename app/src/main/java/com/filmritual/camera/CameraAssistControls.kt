@@ -56,10 +56,10 @@ internal fun HorizonOverlay(reading: HorizonReading?, modifier: Modifier) {
         val half = size.minDimension * .24f
         val center = this.center
         // Short fixed target ticks and a rotating gravity reference; no pointer input here.
-        for (sign in listOf(-1, 1)) {
+        rotate(reading?.let { it.angle - it.error } ?: 0f) { for (sign in listOf(-1, 1)) {
             val p = center + Offset(sign * (half + 8.dp.toPx()), 0f)
             drawLine(color.copy(alpha = .55f), p - Offset(0f, 4.dp.toPx()), p + Offset(0f, 4.dp.toPx()), 1.dp.toPx())
-        }
+        } }
         if (reading != null) rotate(reading.angle) {
             drawLine(Color.Black.copy(alpha = .35f), center - Offset(half, 0f), center + Offset(half, 0f), 3.dp.toPx())
             drawLine(color, center - Offset(half, 0f), center - Offset(8.dp.toPx(), 0f), 1.dp.toPx())
