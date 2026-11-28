@@ -22,12 +22,12 @@ data class InstantPaperFrame(val width: Float, val height: Float, val left: Floa
     val photoWidth: Float, val photoHeight: Float)
 
 enum class InstantCamera(val title: String, val brand: String, val asset: String, val format: InstantFormat,
-    val shutterX: Float, val shutterY: Float, val description: String) {
-    MINI90("instax mini 90", "Fujifilm", "mini90", InstantFormat.MINI, .30f, .46f, "Neo Classic · 银色快门与 mini 相纸"),
-    SQ6("instax SQUARE SQ6", "Fujifilm", "sq6", InstantFormat.SQUARE, .26f, .40f, "石墨银机身 · SQUARE 方形相纸"),
-    WIDE300("instax WIDE 300", "Fujifilm", "wide300", InstantFormat.WIDE, .15f, .38f, "宽幅握柄机身 · WIDE 相纸"),
-    SX70("Polaroid SX-70", "Polaroid", "sx70", InstantFormat.POLAROID, .33f, .61f, "折叠单反 · 棕色皮纹与红色快门"),
-    ONESTEP600("Polaroid OneStep 600", "Polaroid", "onestep600", InstantFormat.POLAROID, .235f, .69f, "经典盒式机身 · 600 相纸");
+    val description: String) {
+    MINI90("instax mini 90", "Fujifilm", "mini90", InstantFormat.MINI, "Neo Classic · 银色快门与 mini 相纸"),
+    SQ6("instax SQUARE SQ6", "Fujifilm", "sq6", InstantFormat.SQUARE, "石墨银机身 · SQUARE 方形相纸"),
+    WIDE300("instax WIDE 300", "Fujifilm", "wide300", InstantFormat.WIDE, "宽幅握柄机身 · WIDE 相纸"),
+    SX70("Polaroid SX-70", "Polaroid", "sx70", InstantFormat.POLAROID, "折叠单反 · 棕色皮纹与红色快门"),
+    ONESTEP600("Polaroid OneStep 600", "Polaroid", "onestep600", InstantFormat.POLAROID, "经典盒式机身 · 600 相纸");
     val artwork get() = "duo/instant-cameras/$asset.png"
     val defaultLook get() = when (this) {
         MINI90, SQ6, WIDE300 -> "duo-instax-local"

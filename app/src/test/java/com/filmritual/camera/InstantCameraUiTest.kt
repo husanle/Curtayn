@@ -59,9 +59,7 @@ class InstantCameraUiTest {
         for (model in InstantCamera.entries) {
             compose.runOnIdle { app.chooseInstantCamera(model) }
             compose.onNodeWithTag("instant-shutter").assertIsDisplayed()
-            compose.waitUntil(timeoutMillis = 30000) {
-                compose.onAllNodesWithTag("asset:${model.artwork}").fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.onNodeWithTag("asset:${model.artwork}").assertDoesNotExist()
             compose.onNodeWithText("选择相纸与色彩").assertIsDisplayed()
             compose.runOnIdle { assertEquals(model.defaultLook, app.instantFilm.key) }
             screenshot(model.asset)

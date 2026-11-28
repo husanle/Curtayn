@@ -17,7 +17,7 @@
 
 ## 实机与纸张
 
-五款参考：Fujifilm instax mini 90、instax SQUARE SQ6、instax WIDE 300、Polaroid SX-70、Polaroid OneStep 600。下方机身图独立重绘，快门为实际 Compose 触区；不是原厂控制固件。SX-70 无内置闪光灯，见 [Polaroid 支持](https://support.polaroid.com/hc/en-us/articles/115012463268-Polaroid-SX-70-series-cameras)。
+五款参考：Fujifilm instax mini 90、instax SQUARE SQ6、instax WIDE 300、Polaroid SX-70、Polaroid OneStep 600。选机卡片的机身图独立重绘，拍摄页按 Duo.7 用户要求只保留独立快门和必要控件；不是原厂控制固件。SX-70 无内置闪光灯，见 [Polaroid 支持](https://support.polaroid.com/hc/en-us/articles/115012463268-Polaroid-SX-70-series-cameras)。
 
 | 画幅 | 纸张宽 × 高，mm | 成像宽 × 高，mm |
 | --- | --- | --- |
