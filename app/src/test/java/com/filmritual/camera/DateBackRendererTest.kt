@@ -43,7 +43,7 @@ class DateBackRendererTest {
 
     @Test fun renderReferenceSheetAndVerifyEveryPhysicalOrientation() {
         val directory = File("build/duo-ui").apply { mkdirs() }
-        val sheet = Bitmap.createBitmap(1200, 1040, Bitmap.Config.ARGB_8888)
+        val sheet = Bitmap.createBitmap(1200, (ImprintStyle.entries.size - 1) * 260, Bitmap.Config.ARGB_8888)
         sheet.eraseColor(Color.rgb(32, 35, 37))
         val canvas = Canvas(sheet)
         ImprintStyle.entries.filter { it != ImprintStyle.OFF }.forEachIndexed { row, style ->

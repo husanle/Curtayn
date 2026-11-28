@@ -77,6 +77,7 @@ class CameraPipeline(
             val rotation = captureRotation(orientation) ?: return
             if (deviceRotation == rotation) return
             deviceRotation = rotation
+            main.execute { if (!closed) show(state.copy(deviceRotation = rotation)) }
             if (!captureInProgress) capture?.targetRotation = rotation
         }
     }
@@ -435,7 +436,10 @@ class CameraPipeline(
             check(resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1)
             pending = null
             val thumbSize = minOf(140, bitmap.width, bitmap.height)
-            val square = android.media.ThumbnailUtils.extractThumbnail(bitmap, thumbSize, thumbSize)
+            val square = if (look.instantFrame) {
+                val scale = 140f / maxOf(bitmap.width, bitmap.height)
+                Bitmap.createScaledBitmap(bitmap, maxOf(1, (bitmap.width * scale).toInt()), maxOf(1, (bitmap.height * scale).toInt()), true)
+            } else android.media.ThumbnailUtils.extractThumbnail(bitmap, thumbSize, thumbSize)
             return SavedFrame(uri, square, bitmap.width, bitmap.height)
         } finally {
             pending?.let { runCatching { resolver.delete(it, null, null) } }
@@ -443,7 +447,7 @@ class CameraPipeline(
         }
     }
 
-    private fun show(updated: CameraState) { state = updated; onState(updated) }
+    private fun show(updated: CameraState) { state = updated.copy(deviceRotation = deviceRotation); onState(state) }
 
     fun close() {
         closed = true
@@ -464,5 +468,5 @@ enum class Exposure { UNKNOWN, METERING, READY, LOW }
 data class CameraState(val ready: Boolean = false, val current: Int? = null, val available: Set<Int> = emptySet(),
     val message: String? = null, val exposure: Exposure = Exposure.UNKNOWN, val stillSize: Size? = null,
     val metering: MeteringStatus = MeteringStatus.WAITING, val meteringEv: Float? = null,
-    val photoRotation: Int = 90, val diagnostics: String = "")
+    val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0)
 data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)

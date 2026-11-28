@@ -42,12 +42,15 @@ class RecordingMediumTest {
         assertTrue(FilmRender(Film.EKTAR, 100, instantFrame = true).instantFrame)
     }
 
-    @Test fun instantPaperPreservesFullPhotoAndKeepsFootBelowIt() {
-        for ((w, h) in listOf(8192 to 6144, 3024 to 4032)) {
-            val layout = InstantPrintLayout(w, h)
-            assertEquals(w, layout.width - 2 * layout.photoLeft)
-            assertEquals(h, layout.height - layout.photoTop - layout.bottom)
-            assertTrue(layout.bottom >= 3 * layout.margin)
+    @Test fun instantPaperCropsToActualFilmAndKeepsItsBorder() {
+        for ((w, h) in listOf(8192 to 6144, 3024 to 4032)) for (format in InstantFormat.entries) for (rotation in listOf(0,90,180,270)) {
+            val layout = InstantPrintLayout(w, h, format, rotation)
+            assertTrue(layout.photoWidth <= w && layout.photoHeight <= h)
+            assertTrue(layout.cropLeft >= 0 && layout.cropTop >= 0)
+            val expected = if (rotation % 180 == 0) format.imageAspect else 1 / format.imageAspect
+            assertEquals(expected, layout.photoWidth.toFloat()/layout.photoHeight, .001f)
+            assertTrue(layout.photoLeft + layout.photoWidth <= layout.width)
+            assertTrue(layout.photoTop + layout.photoHeight <= layout.height)
         }
     }
 }

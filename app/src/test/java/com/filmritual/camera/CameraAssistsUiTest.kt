@@ -31,6 +31,8 @@ class CameraAssistsUiTest {
         val app = compose.activity
         compose.runOnIdle {
             app.chooseLanguage(LanguageChoice.CHINESE)
+            assertTrue(app.autoAdvance)
+            app.toggleAutoAdvance(false)
             app.setContent { MaterialTheme { Column(Modifier.fillMaxSize().background(ink)) {
                 MechanicalDeck(app, null) {}
                 HorizonToggle(app)
@@ -42,7 +44,7 @@ class CameraAssistsUiTest {
         compose.runOnIdle { assertEquals(Phase.ARMED, app.roll.phase) }
         screenshot("selector-auto")
         compose.onNodeWithTag("advance-mode-toggle").performClick().assertIsOff()
-        compose.runOnIdle { assertEquals(Phase.ARMED, app.roll.phase) }
+        compose.runOnIdle { assertEquals(Phase.NEEDS_WIND, app.roll.phase) }
         compose.onNodeWithTag("advance-mode-toggle").performClick()
         compose.onNodeWithTag("horizon-toggle").assertIsOn().performClick().assertIsOff()
         compose.activityRule.scenario.recreate()

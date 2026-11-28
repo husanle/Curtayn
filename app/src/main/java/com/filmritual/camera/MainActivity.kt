@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var feedback: Feedback
     private lateinit var motion: MotionHint
     private lateinit var horizonSensor: HorizonSensor
-    var autoAdvance by mutableStateOf(false)
+    var autoAdvance by mutableStateOf(true)
         private set
     var horizonEnabled by mutableStateOf(true)
         private set
@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
         private set
     var permitted by mutableStateOf(false)
         private set
+    var instantSaved by mutableStateOf<SavedFrame?>(null)
+        private set
     var saved by mutableStateOf<SavedFrame?>(null)
         private set
     var notice by mutableStateOf<String?>(null)
@@ -126,6 +128,8 @@ class MainActivity : ComponentActivity() {
     var digitalCamera by mutableStateOf(DigitalCamera.GR3)
         private set
     var digitalFilm by mutableStateOf<Film?>(null)
+        private set
+    var instantCamera by mutableStateOf(InstantCamera.MINI90)
         private set
     var instantFilm by mutableStateOf(Film.EKTAR)
         private set
@@ -158,6 +162,11 @@ class MainActivity : ComponentActivity() {
     fun dismissInputHelp() { inputHelp = null }
     val selectedLooks get() = looks.filter { it.appearsIn(medium) && (medium != RecordingMedium.SD || it.matchesCamera(digitalCamera)) }
     fun metadata(film: Film) = looks.firstOrNull { it.film.key == film.key }
+    fun instantSwatch(film: Film): List<Int> = library.cube(film).let { cube ->
+        listOf(Triple(.65f, .75f, .85f), Triple(.8f, .55f, .35f), Triple(.2f, .35f, .3f)).map { (r, g, b) ->
+            val c = cube.sample(r, g, b); android.graphics.Color.rgb(c[0], c[1], c[2])
+        }
+    }
     private fun filmStock(film: Film) = identifyFilmStock(film, metadata(film)?.group.orEmpty())
     fun filmBrand(film: Film) = filmStock(film)?.brand ?: canonicalFilmBrand(film.brand)
     fun filmGroupKey(film: Film) = filmStock(film)?.key ?: metadata(film)?.group ?: film.key
@@ -213,7 +222,10 @@ class MainActivity : ComponentActivity() {
         feedback = Feedback(this)
         motion = MotionHint(this) { shaky = it }
         horizonSensor = HorizonSensor(this, { display?.rotation ?: 0 }) { horizon = it }
-        autoAdvance = preferences.getBoolean("autoAdvance", false)
+        if (!preferences.getBoolean("advanceModeV3", false)) {
+            preferences.edit().putBoolean("autoAdvance", true).putBoolean("advanceModeV3", true).apply()
+        }
+        autoAdvance = preferences.getBoolean("autoAdvance", true)
         horizonEnabled = preferences.getBoolean("horizonEnabled", true)
         independentFinder = preferences.getString("finder", null)?.let { enumOr(it, Finder.LEICA) }
         shutter = enumOr(preferences.getString("shutter", null), Shutter.FM2)
@@ -222,6 +234,10 @@ class MainActivity : ComponentActivity() {
         dial = enumOr(preferences.getString("dial", null), DialStyle.BLACK)
         meteringMode = enumOr(preferences.getString("meteringMode", null), MeteringMode.WEIGHTED)
         imprintStyle = enumOr(preferences.getString("imprintStyle", null), ImprintStyle.OFF)
+        if (!preferences.getBoolean("softDotImprintV2", false)) {
+            if (imprintStyle != ImprintStyle.OFF) imprintStyle = ImprintStyle.SOFT_DOT
+            preferences.edit().putBoolean("softDotImprintV2", true).putString("imprintStyle", imprintStyle.name).apply()
+        }
         imprintTime = preferences.getBoolean("imprintTime", false)
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
@@ -237,6 +253,7 @@ class MainActivity : ComponentActivity() {
         digitalGrain = preferences.getFloat("digitalGrain", 0f).coerceIn(0f, 1f)
         directFrames = preferences.getInt("digitalFrames", 0)
         instantFrames = preferences.getInt("instantFrames", 0)
+        instantCamera = enumOr(preferences.getString("instantCamera", null), InstantCamera.MINI90)
         permitted = hasCamera()
         setContent {
             val language = uiLanguage
@@ -262,9 +279,9 @@ class MainActivity : ComponentActivity() {
                 }
                 roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND).forAdvanceMode(autoAdvance)
                 filmIso = preferences.getInt("grainIso", film.iso).coerceIn(25, 3200)
-                val instantKey = library.resolveKey(preferences.getString("instantFilm", null))
+                val instantKey = library.resolveKey(preferences.getString("instantLook-${instantCamera.name}", preferences.getString("instantFilm", null)))
                 instantFilm = (catalog.filter { it.type.contains("即显") } + looks.filter { it.medium == RecordingMedium.INSTANT }.map(LutPreset::film))
-                    .let { candidates -> candidates.firstOrNull { it.key == instantKey } ?: candidates.first() }
+                    .let { candidates -> candidates.firstOrNull { it.key == instantKey } ?: candidates.firstOrNull { it.key == instantCamera.defaultLook } ?: candidates.first() }
                 restoreDigitalLook()
                 libraryReady = true
                 connect()
@@ -463,7 +480,8 @@ class MainActivity : ComponentActivity() {
         val selected = picker ?: activeFilm
         return when (medium) {
             RecordingMedium.FILM -> FilmRender(selected, if (selected == roll.film) filmIso else selected.iso)
-            RecordingMedium.INSTANT -> FilmRender(selected, selected.iso, grainAmount = .45f, instantFrame = true)
+            RecordingMedium.INSTANT -> FilmRender(selected, selected.iso, grainAmount = .45f, instantFrame = true,
+                instantFormat = instantCamera.format, instantRotation = camera.deviceRotation * 90)
             RecordingMedium.SD -> FilmRender(selected, 100, digitalStrength, digitalGrain)
         }
     }
@@ -475,7 +493,7 @@ class MainActivity : ComponentActivity() {
             if (selected != instantFilm) {
                 instantFilm = selected
                 instantFrames = 0
-                preferences.edit().putString("instantFilm", selected.key).putInt("instantFrames", 0).apply()
+                preferences.edit().putString("instantFilm", selected.key).putString("instantLook-${instantCamera.name}", selected.key).putInt("instantFrames", 0).apply()
             }
         } else if (selected != roll.film) {
             roll = Roll(selected).forAdvanceMode(autoAdvance)
@@ -487,8 +505,9 @@ class MainActivity : ComponentActivity() {
     }
     fun toggleAutoAdvance(value: Boolean) {
         if (!libraryReady || busy || medium != RecordingMedium.FILM) return
+        if (autoAdvance == value) return
         autoAdvance = value
-        roll = roll.forAdvanceMode(value)
+        roll = roll.switchAdvanceMode(value)
         preferences.edit().putBoolean("autoAdvance", value).apply()
         storeRoll(); feedback.detent(dial, haptics, audio)
     }
@@ -518,8 +537,12 @@ class MainActivity : ComponentActivity() {
                     if (preferences.getString(key, null) == selected.key) preferences.edit().remove(key).apply()
                 }
                 if (digitalFilm?.key == selected.key) restoreDigitalLook()
+                for (model in InstantCamera.entries) {
+                    val key = "instantLook-${model.name}"
+                    if (preferences.getString(key, null) == selected.key) preferences.edit().remove(key).apply()
+                }
                 if (instantFilm.key == selected.key) {
-                    instantFilm = catalog.first { it.type.contains("即显") }; instantFrames = 0
+                    instantFilm = looks.firstOrNull { it.film.key == instantCamera.defaultLook }?.film ?: catalog.first { it.type.contains("即显") }; instantFrames = 0
                     preferences.edit().putString("instantFilm", instantFilm.key).putInt("instantFrames", 0).apply()
                 }
                 if (picker?.key == selected.key) picker = activeFilm
@@ -564,6 +587,7 @@ class MainActivity : ComponentActivity() {
             }
             result.onSuccess {
                 saved = it
+                if (captureMedium == RecordingMedium.INSTANT) instantSaved = it
                 notice = "${it.width} × ${it.height}"
             }.onFailure { notice = "保存失败，可重拍" }
         }) ?: false
@@ -573,9 +597,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun enterCamera(value: RecordingMedium, model: DigitalCamera? = null, filmBody: Shutter? = null) {
+    fun enterCamera(value: RecordingMedium, model: DigitalCamera? = null, filmBody: Shutter? = null, instantModel: InstantCamera? = null) {
         if (!libraryReady || busy) return
         medium = value
+        preview.scaleType = if (value == RecordingMedium.INSTANT) PreviewView.ScaleType.FILL_CENTER else PreviewView.ScaleType.FIT_CENTER
+        if (instantModel != null) chooseInstantCamera(instantModel)
         if (model != null) { digitalCamera = model; preferences.edit().putString("digitalCamera", model.name).apply(); restoreDigitalLook() }
         filmBody?.let(::chooseShutter)
         entered = true
@@ -595,6 +621,15 @@ class MainActivity : ComponentActivity() {
         camera = CameraState()
     }
 
+    fun chooseInstantCamera(model: InstantCamera) {
+        if (!libraryReady || busy) return
+        instantCamera = model
+        val key = library.resolveKey(preferences.getString("instantLook-${model.name}", null))
+        val candidates = catalog.filter { it.type.contains("即显") } + looks.filter { it.medium == RecordingMedium.INSTANT && !it.needsAdapter }.map { it.film }
+        instantFilm = candidates.firstOrNull { it.key == key } ?: candidates.firstOrNull { it.key == model.defaultLook } ?: candidates.first()
+        preferences.edit().putString("instantCamera", model.name).putString("instantFilm", instantFilm.key).apply()
+        previewFilm()
+    }
     private fun restoreDigitalLook() {
         val old = library.resolveKey(preferences.getString("digitalLook-${digitalCamera.name}", null))
         digitalFilm = recommendedDigitalLook(looks, digitalCamera, old)?.film
@@ -637,6 +672,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    fun openInstantLast() {
+        val image = instantSaved ?: return
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(image.uri, "image/jpeg")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
+    }
     fun openLast() {
         val image = saved ?: return
         runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(image.uri, "image/jpeg")

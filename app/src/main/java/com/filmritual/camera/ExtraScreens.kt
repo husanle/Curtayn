@@ -34,7 +34,7 @@ internal fun ImprintPreview(app: MainActivity, modifier: Modifier, displayScale:
     Canvas(modifier) {
         drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawFilmDateImprint(stamp, android.graphics.RectF(0f, 0f, size.width, size.height),
-                if (followCamera) app.camera.photoRotation else 0, displayScale)
+                if (followCamera && app.medium != RecordingMedium.INSTANT) app.camera.photoRotation else 0, displayScale)
         }
     }
 }

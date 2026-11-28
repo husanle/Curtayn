@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CameraAssistsTest {
+    @Test fun switchingToManualRequiresARealWindBeforeEveryExposure() {
+        val automatic = Roll(Film.EKTAR).forAdvanceMode(true)
+        val manual = automatic.switchAdvanceMode(false)
+        assertEquals(Phase.NEEDS_WIND, manual.phase)
+        assertEquals(manual, manual.press())
+        val first = manual.wind().press().complete(true, false)
+        assertEquals(1, first.frames)
+        assertEquals(Phase.NEEDS_WIND, first.phase)
+        assertEquals(first, first.press())
+        assertEquals(Phase.ARMED, first.switchAdvanceMode(true).phase)
+        assertEquals(2, first.switchAdvanceMode(true).press().complete(true, true).frames)
+    }
     @Test fun autoAdvanceArmsOnLoadAndAfterExactlyOneSuccessfulExposure() {
         var roll = Roll(Film.EKTAR).forAdvanceMode(true)
         assertEquals(Phase.ARMED, roll.phase)

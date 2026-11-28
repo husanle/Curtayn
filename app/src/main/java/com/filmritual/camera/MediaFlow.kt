@@ -55,7 +55,7 @@ private val assetCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
 @Composable
 internal fun AssetArt(asset: String?, description: String?, modifier: Modifier, scale: ContentScale = ContentScale.Fit) {
     val assets = LocalContext.current.assets
-    val bitmap by produceState<Bitmap?>(asset?.let(assetCache::get), asset) {
+    val bitmap by key(asset) { produceState<Bitmap?>(asset?.let(assetCache::get), asset) {
         value = asset?.let { name -> withContext(Dispatchers.IO) {
             assetCache.get(name) ?: runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -67,9 +67,9 @@ internal fun AssetArt(asset: String?, description: String?, modifier: Modifier, 
                     ?.also { assetCache.put(name, it) }
             }.getOrNull()
         } }
-    }
+    } }
     Box(modifier, contentAlignment = Alignment.Center) {
-        bitmap?.let { Image(it.asImageBitmap(), description, Modifier.fillMaxSize(), contentScale = scale) }
+        bitmap?.let { Image(it.asImageBitmap(), description, Modifier.fillMaxSize().testTag("asset:$asset"), contentScale = scale) }
     }
 }
 
@@ -161,7 +161,9 @@ internal fun MediaShelf(app: MainActivity) {
                             }
                         }
                     } else {
-                        item { ModelCard("即显相机", "SX-70 参考外观 · 即显色彩与相纸白边", "duo/instant-plate.png", app.libraryReady) { app.enterCamera(medium) } }
+                        items(InstantCamera.entries) { model ->
+                            InstantModelCard(model, app.libraryReady) { app.enterCamera(medium, instantModel = model) }
+                        }
                     }
                 }
             }
@@ -186,6 +188,7 @@ private fun ModelCard(title: String, subtitle: String, asset: String, enabled: B
 
 @Composable
 internal fun DirectShootingDeck(app: MainActivity) {
+    if (app.medium == RecordingMedium.INSTANT) { InstantShootingDeck(app); return }
     var settings by remember { mutableStateOf(false) }
     val instant = app.medium == RecordingMedium.INSTANT
     Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp).clip(shape).background(deck)) {

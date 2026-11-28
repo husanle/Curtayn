@@ -22,6 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -115,16 +118,22 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
     LaunchedEffect(app.flash) { if (app.flash > 0) { flash = true; delay(85); flash = false } }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val instant = app.medium == RecordingMedium.INSTANT
-        val opening = if (instant) minOf(maxWidth / 1.08f, maxHeight / (1f / .75f + .19f))
+        val format = app.instantCamera.format
+        val opening = if (instant) minOf(maxWidth * (format.imageWidth / format.sheetWidth), maxHeight * (format.imageWidth / format.sheetHeight))
             else minOf(maxWidth - 4.dp, (maxHeight - 4.dp) * .75f)
-        val lip = if (instant) opening * .04f else 2.dp
-        val printBottom = if (instant) opening * .11f else 0.dp
+        val lip = if (instant) opening * (format.left / format.imageWidth) else 2.dp
+        val topLip = if (instant) opening * (format.top / format.imageWidth) else 2.dp
+        val rightLip = if (instant) opening * ((format.sheetWidth - format.left - format.imageWidth) / format.imageWidth) else 2.dp
+        val bottomLip = if (instant) opening * ((format.sheetHeight - format.top - format.imageHeight) / format.imageWidth) else 2.dp
+        val aspect = if (instant) format.imageAspect else .75f
         val glass = RoundedCornerShape(5.dp)
         if (opening > 0.dp) {
-            val bezel = if (instant) Modifier.clip(RoundedCornerShape(2.dp)).background(Color(0xfff7f4eb))
+            val bezel = if (instant) Modifier.clip(RoundedCornerShape(1.dp)).drawBehind {
+                drawIntoCanvas { InstantPaperRenderer.draw(it.nativeCanvas, format.frame(size.width / format.sheetWidth)) }
+            }
                 else Modifier.viewfinderBezel(app.bodyFinish, textures)
-            Box(Modifier.size(opening + lip * 2, opening / .75f + lip * 2 + printBottom)
-                .then(bezel).padding(start = lip, top = lip, end = lip, bottom = lip + printBottom)) {
+            Box(Modifier.size(opening + lip + rightLip, opening / aspect + topLip + bottomLip)
+                .then(bezel).padding(start = lip, top = topLip, end = rightLip, bottom = bottomLip)) {
                 Box(Modifier.fillMaxSize().clip(glass).background(Color(0xff070809))) {
                     AndroidView(factory = { app.preview }, modifier = Modifier.matchParentSize())
                     if (app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
@@ -137,15 +146,17 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                         }
                     }
                     if (app.medium == RecordingMedium.SD) DigitalFinderOverlay(app.digitalCamera, focus, spot, touchOverlay)
+                    else if (instant) InstantFinderOverlay(focus, spot, touchOverlay)
                     else FinderOverlay(app.finder, app.camera.exposure, focus, spot, touchOverlay)
                     if (app.horizonEnabled) HorizonOverlay(app.horizon, Modifier.matchParentSize())
                     Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { HorizonToggle(app) }
                     Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Badge(when (app.medium) { RecordingMedium.FILM -> app.finder.style; RecordingMedium.INSTANT -> "INSTANT"; RecordingMedium.SD -> app.digitalCamera.title })
+                        Badge(when (app.medium) { RecordingMedium.FILM -> app.finder.style; RecordingMedium.INSTANT -> app.instantCamera.format.title; RecordingMedium.SD -> app.digitalCamera.title })
                         Badge((app.camera.current?.let { it.toString() + " mm EQ" } ?: "AUTO") + if (app.compatibleZoom) " · Z" else "")
                     }
-                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) { MeteringControl(app) }
+                    Box(Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp,
+                        top = 8.dp, bottom = if (app.imprintStyle == ImprintStyle.OFF) 8.dp else 28.dp)) { MeteringControl(app) }
                     if (app.shaky && app.camera.ready) {
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) { Badge("请稳住手机", signal) }
                     }
@@ -332,6 +343,7 @@ private fun IsoDialog(app: MainActivity, dismiss: () -> Unit) {
 
 @Composable
 private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
+    if (app.medium == RecordingMedium.INSTANT) { InstantPaperSwatch(app, film, modifier); return }
     Box(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
         val artwork = app.filmArtwork(film)
         if (artwork != null) AssetArt(artwork, app.text(film.label + " · " + film.format), Modifier.fillMaxSize(), ContentScale.Fit)

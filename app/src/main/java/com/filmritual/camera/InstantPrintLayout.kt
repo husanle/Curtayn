@@ -1,12 +1,23 @@
 package com.filmritual.camera
 
-/** Adds paper around the original pixels; no second full-resolution bitmap or crop is needed. */
-data class InstantPrintLayout(val photoWidth: Int, val photoHeight: Int) {
-    init { require(photoWidth > 0 && photoHeight > 0) }
-    val margin = maxOf(8, (minOf(photoWidth, photoHeight) * .04f).toInt())
-    val bottom = maxOf(margin * 3, (minOf(photoWidth, photoHeight) * .15f).toInt())
-    val photoLeft = margin
-    val photoTop = margin
-    val width = photoWidth + margin * 2
-    val height = photoHeight + margin + bottom
+import kotlin.math.roundToInt
+
+/** Crop to the real aperture without stretching; turn the complete paper with the camera. */
+data class InstantPrintLayout(val sourceWidth: Int, val sourceHeight: Int,
+    val format: InstantFormat = InstantFormat.POLAROID, val rotation: Int = 0) {
+    init { require(sourceWidth > 0 && sourceHeight > 0 && rotation in listOf(0, 90, 180, 270)) }
+    private val native = format.frame(1f, rotation)
+    private val aspect = native.photoWidth / native.photoHeight
+    val photoWidth = if (sourceWidth.toFloat() / sourceHeight > aspect) (sourceHeight * aspect).roundToInt().coerceAtLeast(1) else sourceWidth
+    val photoHeight = if (sourceWidth.toFloat() / sourceHeight > aspect) sourceHeight else (sourceWidth / aspect).roundToInt().coerceAtLeast(1)
+    val cropLeft = (sourceWidth - photoWidth) / 2
+    val cropTop = (sourceHeight - photoHeight) / 2
+    private val scale = minOf(photoWidth / native.photoWidth, photoHeight / native.photoHeight)
+    val frame = format.frame(scale, rotation)
+    val photoLeft = frame.left.roundToInt()
+    val photoTop = frame.top.roundToInt()
+    val width = frame.width.roundToInt().coerceAtLeast(photoLeft + photoWidth)
+    val height = frame.height.roundToInt().coerceAtLeast(photoTop + photoHeight)
+    val margin get() = minOf(photoLeft, photoTop)
+    val bottom get() = height - photoTop - photoHeight
 }

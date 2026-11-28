@@ -189,7 +189,7 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
         val seed = ++grainSeed
         val max = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE, it, 0) }[0]
         val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
-        val instant = if (selected.instantFrame) InstantPrintLayout(orientation.width, orientation.height) else null
+        val instant = if (selected.instantFrame) InstantPrintLayout(orientation.width, orientation.height, selected.instantFormat, selected.instantRotation) else null
         val photoLeft = strip?.photoLeft ?: instant?.photoLeft ?: 0
         val photoTop = strip?.photoTop ?: instant?.photoTop ?: 0
         val tileSize = minOf(1024, max)
@@ -203,11 +203,9 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
             strip?.height ?: instant?.height ?: orientation.height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = android.graphics.Canvas(final)
-            if (instant != null) canvas.drawColor(android.graphics.Color.rgb(247, 244, 235))
+            if (instant != null) InstantPaperRenderer.draw(canvas, instant.frame)
             if (strip != null) canvas.drawFilmStrip(strip, edge)
-            val canvasState = canvas.save()
-            canvas.translate((orientation.shiftX + photoLeft).toFloat(), (orientation.shiftY + photoTop).toFloat())
-            canvas.rotate(orientation.rotation.toFloat())
+            val canvasState = canvas.beginPhotoPlacement(orientation, instant, photoLeft, photoTop)
             glActiveTexture(GL_TEXTURE0)
             val framebuffer = IntArray(1).also { glGenFramebuffers(1, it, 0) }
             val input = texture(GL_TEXTURE_2D)
@@ -253,7 +251,8 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
                 val left = photoLeft.toFloat()
                 val top = photoTop.toFloat()
                 canvas.drawFilmDateImprint(stamp, android.graphics.RectF(left, top,
-                    left + orientation.width, top + orientation.height), orientation.rotation)
+                    left + (instant?.photoWidth ?: orientation.width), top + (instant?.photoHeight ?: orientation.height)),
+                    if (instant != null) selected.instantRotation else orientation.rotation)
             }
             return final
         } catch (error: Throwable) {

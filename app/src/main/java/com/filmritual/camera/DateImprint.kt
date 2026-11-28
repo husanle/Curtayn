@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 enum class ImprintStyle(val title: String) {
-    OFF("关闭"), NIKON("尼康 · Nice Touch"), CANON("佳能 · Sure Shot"), FUJI("富士 · Zoom Date"), LEICA("Leica · Mini")
+    OFF("关闭"), NIKON("尼康 · Nice Touch"), CANON("佳能 · Sure Shot"), FUJI("富士 · Zoom Date"), LEICA("Leica · Mini"), SOFT_DOT("柔光点阵 · 样片参考")
 }
 
 data class DateImprint(val style: ImprintStyle, val withTime: Boolean, val instant: Instant, val zone: ZoneId) {
@@ -18,6 +18,7 @@ data class DateImprint(val style: ImprintStyle, val withTime: Boolean, val insta
             ImprintStyle.CANON -> "yy  MM  dd"
             ImprintStyle.FUJI -> "''yy MM dd"
             ImprintStyle.LEICA -> "dd M yy"
+            ImprintStyle.SOFT_DOT -> "yy MM dd"
             ImprintStyle.OFF -> return ""
         } + if (withTime) "  HH:mm" else ""
         return DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(zone).format(instant)

@@ -74,7 +74,7 @@ data class Grain(val strength: Float, val size: Float) {
 }
 
 data class FilmRender(val film: Film, val iso: Int, val strength: Float = 1f, val grainAmount: Float = 1f,
-    val instantFrame: Boolean = false) {
+    val instantFrame: Boolean = false, val instantFormat: InstantFormat = InstantFormat.POLAROID, val instantRotation: Int = 0) {
     val grain = Grain.at(iso, film.monochrome).let { it.copy(strength = it.strength * grainAmount.coerceIn(0f, 2f)) }
 }
 
@@ -129,6 +129,7 @@ enum class Phase { NEEDS_WIND, ARMED, CAPTURING }
 
 data class Roll(val film: Film, val frames: Int = 0, val phase: Phase = Phase.NEEDS_WIND) {
     fun wind() = if (phase == Phase.NEEDS_WIND) copy(phase = Phase.ARMED) else this
+    fun switchAdvanceMode(automatic: Boolean) = if (phase == Phase.CAPTURING) this else if (automatic) wind() else copy(phase = Phase.NEEDS_WIND)
     fun forAdvanceMode(automatic: Boolean) = if (automatic) wind() else this
     fun press() = if (phase == Phase.ARMED) copy(phase = Phase.CAPTURING) else this
     fun complete(saved: Boolean, automatic: Boolean = false) = if (phase != Phase.CAPTURING) this else if (saved) {

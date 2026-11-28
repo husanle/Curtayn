@@ -2,6 +2,8 @@
 
 ## Duo 个人分支补充
 
+Duo.6 增加五款即显机身的透明重绘图，使用内置 ImageGen 生成，完整提示与 SX-70 无内置闪光灯修正记录见 [instant-camera-generation.json](tools/instant-camera-generation.json)。新增十个开放即显风格单独保存在 `duo/instant-open`，保留 Pat David / G’MIC 的 CC BY-SA 4.0 来源、YahiaAngelo 的 MIT 转换声明及原 CUBE。RGB8 编译的修改与完整许可随包保留，见 [NOTICE](app/src/main/assets/duo/instant-open/NOTICE.md) 和 [即显调研](INSTANT-RESEARCH.md)。其他个人 LUT 的来源状态不受此开放小包影响。
+
 此分支沿用原有胶卷真实参考与可用的重绘缩略图。新增的 GR III、M9、EOS 5D II、X100VI 和即显控制区，以及 SD 卡图片，由 ImageGen 独立生成；它们是参考外观，不是官方产品界面。新增快门声音由代码合成，不是真机录音。
 
 `app/src/main/assets/duo/looks.json` 记录了 312 个去重后的用户本地 LUT、文件哈希、原路径、版本与输入说明。这些预设的来源身份及再分发授权未核验，当前分支和安装包仅供用户本地个人试用，未向 GitHub 发布。其他素材的原许可与署名仍按下文保留。

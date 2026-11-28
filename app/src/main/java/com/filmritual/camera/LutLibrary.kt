@@ -46,7 +46,9 @@ class LutLibrary(private val context: Context) {
 
     fun load(): List<LutPreset> {
         val array = context.assets.open("duo/looks.json").bufferedReader().use { JSONArray(it.readText()) }
-        builtins = (0 until array.length()).map { fromJson(array.getJSONObject(it), false) }
+        val instant = context.assets.open("duo/instant-open/looks.json").bufferedReader().use { JSONArray(it.readText()) }
+        builtins = (0 until array.length()).map { fromJson(array.getJSONObject(it), false) } +
+            (0 until instant.length()).map { fromJson(instant.getJSONObject(it), false) }
         if (index.isFile) runCatching { JSONArray(index.readText()) }.getOrNull()?.let { records ->
             for (i in 0 until records.length()) runCatching { fromJson(records.getJSONObject(i), true) }.getOrNull()?.let {
                 if (File(directory, it.film.key + ".clut").isFile) imported[it.film.key] = it
@@ -235,7 +237,7 @@ class LutLibrary(private val context: Context) {
                 RecordingMedium.SD -> "数码风格"
             },
             100, if (medium == RecordingMedium.FILM) "自定义" else medium.title, null, null,
-            j.optString("credit", "用户提供的本地 LUT · 来源未核验"), "", "local:" + j.optString("hash"))
+            j.optString("credit", "用户提供的本地 LUT · 来源未核验"), j.optString("source"), "local:" + j.optString("hash"))
         val stock = if (medium == RecordingMedium.FILM) identifyFilmStock(film, j.optString("group")) else null
         val header = j.optString("inputHeader")
         val technical = j.optBoolean("technical") || j.optString("category") == "技术转换" ||

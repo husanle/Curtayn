@@ -2,6 +2,8 @@
 
 ## Duo 个人分支补充
 
+Duo.6 新增五张即显机身透明图，由内置 ImageGen 参照实机独立重绘。十个开放即显风格来自 YahiaAngelo/Film-Luts 固定提交 af957b631a304e6be94778b96cb3395de3438e9f，保留 Pat David / G’MIC 的 CC BY-SA 4.0 色彩来源与 MIT 转换声明；详见下方 INSTANT 署名。原 CUBE、编译变更和完整许可位于 assets/duo/instant-open。这些创意风格不是现代 Instax 实测校色文件。相纸尺寸按 Fuji 与 Polaroid 官方规格分别处理。
+
 原有胶卷真实参考与可用缩略图继续复用。13 个机身控制区、SD 卡图片与四款新增胶片包装参考图由内置 ImageGen 生成；新增快门声由代码合成。312 个去重后的本地 LUT 由用户提供，来源身份及再分发授权未核验；机型参考外观不代表真实机型的色彩认证。本次未将该分支或个人安装包向 GitHub 发布。
 
 新增胶片图参考 Kodak 官方 50D/5203、250D/5207、500T/5219 电影片罐，以及 Lomography 原版金色 LomoChrome Color ’92 35mm 卷壳。可在相应胶卷的“图片与来源”查看厂商页面。GLOAM 等作者名称保留为配方版本来源，品牌归入对应胶片厂商。
