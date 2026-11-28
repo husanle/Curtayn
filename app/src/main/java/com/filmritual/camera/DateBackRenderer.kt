@@ -15,6 +15,7 @@ import kotlin.math.roundToInt
 internal object DateBackRenderer {
     private const val CELL = 28f
     private const val PADDING = 8f
+    private const val SIZE_SCALE = 1.35f
     private data class Face(val width: Float, val advance: Float, val stroke: Float, val slant: Float,
         val height: Float, val tint: Int, val glow: Int, val softness: Float)
     private data class Layer(val bitmap: Bitmap, val dx: Int, val dy: Int, val color: Int, val alpha: Int)
@@ -41,7 +42,7 @@ internal object DateBackRenderer {
         val raster = raster(stamp.style, text, face)
         val shortSide = minOf(bounds.width(), bounds.height())
         val margin = shortSide * .045f
-        val cap = minOf(shortSide * face.height * displayScale, (bounds.width() - margin * 2) * CELL / raster.advance)
+        val cap = minOf(shortSide * face.height * SIZE_SCALE * displayScale, (bounds.width() - margin * 2) * CELL / raster.advance)
         if (cap <= 0) return
         val scale = cap / CELL
         val x = bounds.right - margin - raster.advance * scale
@@ -97,7 +98,7 @@ internal object DateBackRenderer {
         text.forEachIndexed { index, char ->
             paint.alpha = 238 + ((text.hashCode() + index * 7) and 15)
             val y = PADDING + ((index % 3) - 1) * .10f
-            val radius = CELL * face.stroke * .52f
+            val radius = CELL * face.stroke * .65f
             glyphs[char]?.split('/')?.forEachIndexed { row, dots ->
                 dots.forEachIndexed { column, dot -> if (dot == '1') {
                     val dy = radius + row * (h - radius * 2) / 6

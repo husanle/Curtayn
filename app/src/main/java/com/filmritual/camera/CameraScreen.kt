@@ -156,7 +156,7 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                         CameraFacingToggle(app)
                     }
                     Box(Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp,
-                        top = 8.dp, bottom = if (app.imprintStyle == ImprintStyle.OFF) 8.dp else 28.dp)) { MeteringControl(app) }
+                        top = 8.dp, bottom = if (app.imprintStyle == ImprintStyle.OFF) 8.dp else 38.dp)) { MeteringControl(app) }
                     if (app.shaky && app.camera.ready) {
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) { Badge("请稳住手机", signal) }
                     }

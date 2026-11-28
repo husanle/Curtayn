@@ -14,25 +14,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.roundToInt
 
 private val controlArtCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -61,28 +54,12 @@ internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f).clip(shape).background(Color(0xff272823))
         .testTag("instant-control-plate")) {
         bitmap?.let { source ->
-            val texture = remember(source) { source.asImageBitmap() }
+            val renderer = remember(source) { InstantControlRenderer(source) }
             Canvas(Modifier.matchParentSize().testTag("instant-controls-ready").semantics {
                 contentDescription = model.title + " · " + app.text("相机控制区")
             }) {
-                // Uniform center crop: circular hardware must stay circular on every screen size.
-                val aspect = size.width / size.height
-                val w = minOf(source.width, (source.height * aspect).roundToInt())
-                val h = minOf(source.height, (source.width / aspect).roundToInt())
-                val crop = IntOffset((source.width - w) / 2, (source.height - h) / 2)
-                fun base() = drawImage(texture, crop, IntSize(w, h), IntOffset.Zero,
-                    IntSize(size.width.roundToInt(), size.height.roundToInt()))
-                fun circle(zone: ControlCircle) = Path().apply {
-                    val center = Offset(size.width * zone.x, size.height * zone.y)
-                    val r = size.height * zone.diameter * .5f
-                    addOval(Rect(center - Offset(r, r), center + Offset(r, r)))
-                }
-                base()
-                val dialCenter = Offset(size.width * layout.dial.x, size.height * layout.dial.y)
-                clipPath(circle(layout.dial)) { rotate(shownAngle, dialCenter) { base() } }
-                if (depression < 1f) {
-                    val shutterCenter = Offset(size.width * layout.shutter.x, size.height * layout.shutter.y)
-                    clipPath(circle(layout.shutter)) { scale(depression, depression, shutterCenter) { base() } }
+                drawIntoCanvas {
+                    renderer.draw(it.nativeCanvas, size.width, size.height, layout, shownAngle, depression)
                 }
             }
         }
