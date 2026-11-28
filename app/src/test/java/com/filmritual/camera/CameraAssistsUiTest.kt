@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -50,7 +51,13 @@ class CameraAssistsUiTest {
             assertTrue(compose.activity.autoAdvance)
             assertEquals(Phase.ARMED, compose.activity.roll.phase)
             assertFalse(compose.activity.horizonEnabled)
+            compose.activity.setContent { MaterialTheme { Column(Modifier.fillMaxSize().background(ink)) {
+                for (reading in listOf(HorizonReading(0f, 0f), HorizonReading(15f, 15f), HorizonReading(90f, 0f))) {
+                    Box(Modifier.fillMaxWidth().height(180.dp)) { HorizonOverlay(reading, Modifier.fillMaxSize()) }
+                }
+            } } }
         }
+        screenshot("horizon-guide")
     }
     private fun screenshot(name: String) = compose.runOnIdle {
         val view = compose.activity.window.decorView

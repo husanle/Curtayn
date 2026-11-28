@@ -486,7 +486,7 @@ class MainActivity : ComponentActivity() {
         notice = null
     }
     fun toggleAutoAdvance(value: Boolean) {
-        if (busy || medium != RecordingMedium.FILM) return
+        if (!libraryReady || busy || medium != RecordingMedium.FILM) return
         autoAdvance = value
         roll = roll.forAdvanceMode(value)
         preferences.edit().putBoolean("autoAdvance", value).apply()
