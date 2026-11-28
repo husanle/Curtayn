@@ -203,7 +203,7 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
             strip?.height ?: instant?.height ?: orientation.height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = android.graphics.Canvas(final)
-            if (instant != null) InstantPaperRenderer.draw(canvas, instant.frame)
+            if (instant != null) InstantPaperRenderer.draw(canvas, instant.frame, selected.instantFormat, selected.instantRotation)
             if (strip != null) canvas.drawFilmStrip(strip, edge)
             val canvasState = canvas.beginPhotoPlacement(orientation, instant, photoLeft, photoTop)
             glActiveTexture(GL_TEXTURE0)

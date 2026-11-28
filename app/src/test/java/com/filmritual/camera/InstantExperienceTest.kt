@@ -29,7 +29,7 @@ class InstantExperienceTest {
             val layout = InstantPrintLayout(orientation.width, orientation.height, format, turn)
             val result = Bitmap.createBitmap(layout.width, layout.height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(result)
-            InstantPaperRenderer.draw(canvas, layout.frame)
+            InstantPaperRenderer.draw(canvas, layout.frame, format, turn)
             val saved = canvas.beginPhotoPlacement(orientation, layout, layout.photoLeft, layout.photoTop)
             canvas.drawBitmap(source, 0f, 0f, null); canvas.restoreToCount(saved)
             var minX = result.width; var minY = result.height; var maxX = -1; var maxY = -1
@@ -77,6 +77,7 @@ class InstantExperienceTest {
         assertNotEquals(base.sample(.4f, .5f, .6f), warm.sample(.4f, .5f, .6f))
         for (model in InstantCamera.entries) {
             context.assets.open(model.artwork).use { assertTrue(it.read() >= 0) }
+            context.assets.open(model.controlsArtwork).use { assertTrue(it.read() >= 0) }
             assertTrue(presets.any { it.film.key == model.defaultLook })
         }
     }

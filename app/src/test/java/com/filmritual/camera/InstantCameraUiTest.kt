@@ -36,7 +36,7 @@ class InstantCameraUiTest {
         compose.onNodeWithText("Polaroid · Polaroid SX-70").performClick()
         compose.runOnIdle {
             state(app, "permitted", true)
-            state(app, "camera", CameraState(ready = true, current = 23, available = setOf(23)))
+            state(app, "camera", CameraState(ready = true, current = 23, available = setOf(23), canSwitchCamera = true))
             app.chooseImprint(ImprintStyle.SOFT_DOT)
             val image = ImageView(app).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -58,12 +58,29 @@ class InstantCameraUiTest {
         }
         for (model in InstantCamera.entries) {
             compose.runOnIdle { app.chooseInstantCamera(model) }
+            compose.waitUntil(timeoutMillis = 30000) {
+                compose.onAllNodesWithTag("instant-controls-ready").fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithTag("instant-shutter").assertIsDisplayed()
+            compose.onNodeWithTag("camera-facing-toggle").assertIsDisplayed()
+            compose.onNodeWithTag("instant-dial").assertIsDisplayed()
             compose.onNodeWithTag("asset:${model.artwork}").assertDoesNotExist()
-            compose.onNodeWithText("选择相纸与色彩").assertIsDisplayed()
+            compose.onNodeWithText("拨动色彩环 · 点击选相纸").assertIsDisplayed()
             compose.runOnIdle { assertEquals(model.defaultLook, app.instantFilm.key) }
+            val opening = compose.onNodeWithTag("instant-live-opening").fetchSemanticsNode().boundsInRoot
+            assertEquals(model.format.imageAspect, opening.width / opening.height, .008f)
             screenshot(model.asset)
         }
+        val beforeDial = app.instantFilm.key
+        compose.onNodeWithTag("instant-dial").performTouchInput {
+            swipe(center, center + androidx.compose.ui.geometry.Offset(width * .43f, 0f), 420)
+        }
+        compose.runOnIdle { assertNotEquals(beforeDial, app.instantFilm.key); assertNull(app.picker) }
+        compose.onNodeWithTag("instant-dial").performClick()
+        compose.runOnIdle { assertNotNull(app.picker); app.cancelPicker() }
+        compose.onNodeWithTag("instant-mode").performClick()
+        compose.onNodeWithText("风格设置").assertIsDisplayed()
+        compose.onNodeWithText("完成").performClick()
         compose.runOnIdle {
             app.chooseInstantCamera(InstantCamera.SX70)
             val warm = app.looks.single { it.film.key == "instant-open-px70-warm" }

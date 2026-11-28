@@ -119,22 +119,19 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val instant = app.medium == RecordingMedium.INSTANT
         val format = app.instantCamera.format
-        val opening = if (instant) minOf(maxWidth * (format.imageWidth / format.sheetWidth), maxHeight * (format.imageWidth / format.sheetHeight))
-            else minOf(maxWidth - 4.dp, (maxHeight - 4.dp) * .75f)
-        val lip = if (instant) opening * (format.left / format.imageWidth) else 2.dp
-        val topLip = if (instant) opening * (format.top / format.imageWidth) else 2.dp
-        val rightLip = if (instant) opening * ((format.sheetWidth - format.left - format.imageWidth) / format.imageWidth) else 2.dp
-        val bottomLip = if (instant) opening * ((format.sheetHeight - format.top - format.imageHeight) / format.imageWidth) else 2.dp
         val aspect = if (instant) format.imageAspect else .75f
+        val opening = minOf(maxWidth - 4.dp, (maxHeight - 4.dp) * aspect)
+        val lip = 2.dp
+        val topLip = 2.dp
+        val rightLip = 2.dp
+        val bottomLip = 2.dp
         val glass = RoundedCornerShape(5.dp)
         if (opening > 0.dp) {
-            val bezel = if (instant) Modifier.clip(RoundedCornerShape(1.dp)).drawBehind {
-                drawIntoCanvas { InstantPaperRenderer.draw(it.nativeCanvas, format.frame(size.width / format.sheetWidth)) }
-            }
-                else Modifier.viewfinderBezel(app.bodyFinish, textures)
+            val bezel = Modifier.viewfinderBezel(app.bodyFinish, textures)
             Box(Modifier.size(opening + lip + rightLip, opening / aspect + topLip + bottomLip)
                 .then(bezel).padding(start = lip, top = topLip, end = rightLip, bottom = bottomLip)) {
-                Box(Modifier.fillMaxSize().clip(glass).background(Color(0xff070809))) {
+                Box(Modifier.fillMaxSize().then(if (instant) Modifier.testTag("instant-live-opening") else Modifier)
+                    .clip(glass).background(Color(0xff070809))) {
                     AndroidView(factory = { app.preview }, modifier = Modifier.matchParentSize())
                     if (app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
                     val spot = if (app.camera.ready && app.camera.metering != MeteringStatus.SYSTEM && app.meteringMode == MeteringMode.SPOT) {
@@ -154,6 +151,9 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Badge(when (app.medium) { RecordingMedium.FILM -> app.finder.style; RecordingMedium.INSTANT -> app.instantCamera.format.title; RecordingMedium.SD -> app.digitalCamera.title })
                         Badge((app.camera.current?.let { it.toString() + " mm EQ" } ?: "AUTO") + if (app.compatibleZoom) " · Z" else "")
+                    }
+                    if (app.camera.canSwitchCamera) Box(Modifier.align(Alignment.TopEnd).padding(top = 35.dp, end = 8.dp)) {
+                        CameraFacingToggle(app)
                     }
                     Box(Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp,
                         top = 8.dp, bottom = if (app.imprintStyle == ImprintStyle.OFF) 8.dp else 28.dp)) { MeteringControl(app) }

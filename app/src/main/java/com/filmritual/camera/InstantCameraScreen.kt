@@ -53,7 +53,7 @@ internal fun InstantPaperSwatch(app: MainActivity, film: Film, modifier: Modifie
         val width = minOf(size.width * .88f, size.height * format.paperAspect * .9f)
         val frame = format.frame(width / format.sheetWidth)
         translate((size.width - frame.width) / 2, (size.height - frame.height) / 2) {
-            drawIntoCanvas { InstantPaperRenderer.draw(it.nativeCanvas, frame) }
+            drawIntoCanvas { InstantPaperRenderer.draw(it.nativeCanvas, frame, format) }
             drawRect(Brush.verticalGradient(colors), Offset(frame.left, frame.top), Size(frame.photoWidth, frame.photoHeight))
         }
     }
@@ -85,20 +85,13 @@ internal fun InstantShootingDeck(app: MainActivity) {
                 }
             }
             LensBar(app)
-            TextButton({ settings = true }) { FilmText("设置", fontSize = 11.sp) }
+            InstantLastPhoto(app)
         }
-        Row(Modifier.fillMaxWidth().height(94.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                InstantPaperSwatch(app, app.activeFilm, Modifier.size(54.dp, 70.dp).clip(shape)
-                    .clickable(enabled = !app.busy, role = Role.Button) { app.inspectFilm(app.activeFilm) })
-            }
-            InstantShutter(app)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { InstantLastPhoto(app) }
-        }
+        InstantControlPlate(app) { settings = true }
         Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(enabled = !app.busy, role = Role.Button) { app.inspectFilm(app.activeFilm) }) {
                 FilmText(app.activeFilm.label + " ▾", fontSize = 12.sp, color = paper, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                FilmText(app.notice ?: if (app.busy) "正在出片…" else "选择相纸与色彩", color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FilmText(app.notice ?: if (app.busy) "正在出片…" else "拨动色彩环 · 点击选相纸", color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             FilmText(model.format.title + " · " + app.instantFrames, fontSize = 10.sp, color = brass)
         }
@@ -107,41 +100,12 @@ internal fun InstantShootingDeck(app: MainActivity) {
 }
 
 @Composable
-private fun InstantShutter(app: MainActivity) {
-    val model = app.instantCamera
-    var pressed by remember(model) { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (pressed) .95f else 1f, label = "instant shutter")
-    Canvas(Modifier.size(76.dp).clip(CircleShape).testTag("instant-shutter")
-        .semantics {
-            contentDescription = app.text("快门") + " · " + model.title; role = Role.Button
-            if (!app.canShoot) disabled()
-            onClick { val accepted = app.canShoot; if (accepted) { app.preFocus(); app.shoot() }; accepted }
-        }.pointerInput(app.canShoot, model) {
-            detectTapGestures(onPress = {
-                if (!app.canShoot) return@detectTapGestures
-                pressed = true; app.preFocus()
-                try { if (tryAwaitRelease()) app.shoot() } finally { pressed = false }
-            })
-        }.graphicsLayer { scaleX = scale; scaleY = scale; translationY = if (pressed) 1.dp.toPx() else 0f }) {
-        val radius = size.minDimension / 2
-        drawCircle(Color.Black, radius)
-        drawCircle(Brush.linearGradient(listOf(Color(0xffedece6), Color(0xff737770), Color(0xffd4d7d0), Color(0xff373c39))), radius - 2.dp.toPx())
-        for (n in 0..5) drawCircle(Color.Black.copy(alpha = .06f), radius - (3 + n * .7f).dp.toPx(), style = Stroke(.5.dp.toPx()))
-        drawCircle(Color(0xff232523), radius * .81f)
-        val face = if (model.brand == "Polaroid") listOf(Color(0xffdf5543), Color(0xffb92e20), Color(0xff6d1814))
-            else listOf(Color(0xfff4f3ed), Color(0xffb4b8b1), Color(0xff747c75))
-        drawCircle(Brush.radialGradient(face, center - Offset(radius * .28f, radius * .35f), radius * 1.5f), radius * .74f)
-        drawCircle(Color.White.copy(alpha = .26f), radius * .70f, style = Stroke(.6.dp.toPx()))
-    }
-}
-
-@Composable
 private fun InstantLastPhoto(app: MainActivity) {
     val saved = app.instantSaved
     var released by remember(saved?.uri) { mutableStateOf(false) }
     LaunchedEffect(saved?.uri) { released = saved != null }
     val progress by animateFloatAsState(if (released) 1f else 0f, tween(900), label = "instant print")
-    Box(Modifier.size(58.dp, 72.dp).clip(shape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(45.dp, 48.dp).clip(shape), contentAlignment = Alignment.Center) {
         saved?.let { frame ->
             Image(frame.thumb.asImageBitmap(), app.text("查看相片"), Modifier.fillMaxSize()
                 .graphicsLayer { translationY = (1 - progress) * size.height; alpha = progress }

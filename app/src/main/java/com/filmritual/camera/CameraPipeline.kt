@@ -71,6 +71,8 @@ class CameraPipeline(
     private var unavailable = emptySet<Int>()
     private var detached = false
     private var captureInProgress = false
+    private var frontCamera = false
+    private val primarySelector get() = if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
     private var deviceRotation = android.view.Surface.ROTATION_0
     private val orientationListener = object : android.view.OrientationEventListener(context) {
         override fun onOrientationChanged(orientation: Int) {
@@ -119,6 +121,23 @@ class CameraPipeline(
 
     fun setFilm(film: FilmRender) { renderer.film = film }
 
+    fun setFrontCamera(front: Boolean): Boolean {
+        if (closed || captureInProgress) return false
+        if (frontCamera == front) return true
+        val source = provider
+        val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        if (source != null && !runCatching { source.hasCamera(selector) }.getOrDefault(false)) return false
+        frontCamera = front
+        lastReady = null
+        fallbackPrimary = null
+        mainLens = null
+        paths = emptyMap()
+        unavailable = emptySet()
+        show(state.copy(ready = false, current = null, available = emptySet(), exposure = Exposure.UNKNOWN))
+        if (source != null) { scan(source); switchTo(mainLens ?: 0, force = true) }
+        return true
+    }
+
     fun setCompatibleZoom(enabled: Boolean) {
         if (captureInProgress || compatibleZoom == enabled) return
         compatibleZoom = enabled
@@ -130,7 +149,7 @@ class CameraPipeline(
     private fun zoomFocals(): Set<Int> {
         val source = provider ?: return paths.keys
         val base = fallbackPrimary?.equivalent?.takeIf { it.isFinite() && it > 0 } ?: return paths.keys
-        val info = runCatching { source.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrNull() ?: return paths.keys
+        val info = runCatching { source.getCameraInfo(primarySelector) }.getOrNull() ?: return paths.keys
         val range = info.zoomState.value ?: return paths.keys
         return compatibleFocals(base, range.minZoomRatio, range.maxZoomRatio, paths.keys)
     }
@@ -185,16 +204,18 @@ class CameraPipeline(
 
     private fun scan(source: ProcessCameraProvider) {
         val manager = context.getSystemService(CameraManager::class.java)
-        val rear = source.availableCameraInfos.filter { it.lensFacing == CameraSelector.LENS_FACING_BACK }
+        val facing = if (frontCamera) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
+        val logical = source.availableCameraInfos.filter { it.lensFacing == facing }
             .map { Camera2CameraInfo.from(it).cameraId }
-        val primary = runCatching { Camera2CameraInfo.from(source.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA)).cameraId }.getOrNull() ?: rear.firstOrNull()
+        val primary = runCatching { Camera2CameraInfo.from(source.getCameraInfo(primarySelector)).cameraId }.getOrNull() ?: logical.firstOrNull()
         val candidates = buildList {
-            for (parent in rear) {
+            for (parent in logical) {
                 val metadata = runCatching { manager.getCameraCharacteristics(parent) }.getOrNull() ?: continue
                 val standalone = runCatching { toPath(metadata, parent, null) }.getOrNull()
                 if (parent == primary) fallbackPrimary = standalone ?: CameraPath(parent, null, Double.NaN, Float.NaN)
                 if (standalone != null) add(standalone)
-                for (physical in metadata.physicalCameraIds) {
+                // Front logical cameras may contain IR/depth sensors; do not expose those as selfie lenses.
+                for (physical in if (frontCamera) emptySet() else metadata.physicalCameraIds) {
                     val info = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull() ?: continue
                     runCatching { toPath(info, parent, physical, metadata) }.getOrNull()?.let(::add)
                 }
@@ -205,7 +226,9 @@ class CameraPipeline(
             paths.entries.firstOrNull { primaryPath in it.value }?.key
         }
         diagnosticCatalog = candidates.joinToString("\n") { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
-        show(state.copy(diagnostics = diagnosticCatalog))
+        diagnosticCatalog = "facing=${if (frontCamera) "front" else "back"}\n" + diagnosticCatalog
+        val switchable = runCatching { source.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) && source.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false)
+        show(state.copy(diagnostics = diagnosticCatalog, canSwitchCamera = switchable))
         updateAvailable()
     }
 
@@ -240,7 +263,7 @@ class CameraPipeline(
                 if (previous != null) { switchTo(previous); return }
             }
             val selected = path ?: fallbackPrimary
-            if (selected == null) { show(state.copy(ready = false, message = "找不到可用后置相机")); return }
+            if (selected == null) { show(state.copy(ready = false, message = if (frontCamera) "找不到可用自拍相机" else "找不到可用后置相机")); return }
             fun retry(message: String) {
                 when {
                     highResolution -> tryNext(index, false)
@@ -447,7 +470,7 @@ class CameraPipeline(
         }
     }
 
-    private fun show(updated: CameraState) { state = updated.copy(deviceRotation = deviceRotation); onState(state) }
+    private fun show(updated: CameraState) { state = updated.copy(deviceRotation = deviceRotation, frontCamera = frontCamera); onState(state) }
 
     fun close() {
         closed = true
@@ -468,5 +491,6 @@ enum class Exposure { UNKNOWN, METERING, READY, LOW }
 data class CameraState(val ready: Boolean = false, val current: Int? = null, val available: Set<Int> = emptySet(),
     val message: String? = null, val exposure: Exposure = Exposure.UNKNOWN, val stillSize: Size? = null,
     val metering: MeteringStatus = MeteringStatus.WAITING, val meteringEv: Float? = null,
-    val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0)
+    val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0,
+    val frontCamera: Boolean = false, val canSwitchCamera: Boolean = false)
 data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)

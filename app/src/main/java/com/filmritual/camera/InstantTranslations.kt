@@ -1,6 +1,10 @@
 package com.filmritual.camera
 
 internal val instantTranslations = mapOf(
+    "色彩拨盘" to "Color dial", "上一种色彩" to "Previous look", "下一种色彩" to "Next look",
+    "拨动色彩环 · 点击选相纸" to "Turn for color · tap for paper",
+    "切换至自拍镜头" to "Switch to front camera", "切换至后置相机" to "Switch to rear camera",
+    "自拍" to "Selfie", "后置" to "Rear", "找不到可用自拍相机" to "No front camera available",
     "正在出片…" to "Printing…",
     "选择相纸与色彩" to "Choose paper and color", "相纸色彩" to "Paper color",
     "Neo Classic · 银色快门与 mini 相纸" to "Neo Classic · silver shutter and mini film",

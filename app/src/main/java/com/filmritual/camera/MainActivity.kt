@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
     lateinit var preview: PreviewView
         private set
     private var pipeline: CameraPipeline? = null
+    private var frontCamera = false
     private lateinit var feedback: Feedback
     private lateinit var motion: MotionHint
     private lateinit var horizonSensor: HorizonSensor
@@ -312,6 +313,7 @@ class MainActivity : ComponentActivity() {
     private fun connect() {
         if (!libraryReady || !entered || !permitted || pipeline != null) return
         pipeline = CameraPipeline(this, this, preview, library::cube) { if (entered) camera = it }.also { cameraPipeline ->
+            cameraPipeline.setFrontCamera(frontCamera)
             cameraPipeline.setFilm(currentRender())
             cameraPipeline.setMetering(meteringMode, meteringSpot)
             cameraPipeline.setCompatibleZoom(compatibleZoom)
@@ -343,6 +345,16 @@ class MainActivity : ComponentActivity() {
         meteringMode = mode
         preferences.edit().putString("meteringMode", mode.name).apply()
         pipeline?.setMetering(mode, meteringSpot.takeIf { mode == MeteringMode.SPOT })
+    }
+    fun toggleFrontCamera() {
+        if (!libraryReady || busy || !camera.canSwitchCamera) return
+        val next = !camera.frontCamera
+        if (pipeline?.setFrontCamera(next) == true) {
+            frontCamera = next
+            meteringSpot = null
+            notice = null
+            pipeline?.setMetering(meteringMode, null)
+        }
     }
 
     fun chooseImprint(style: ImprintStyle) {
@@ -629,6 +641,15 @@ class MainActivity : ComponentActivity() {
         instantFilm = candidates.firstOrNull { it.key == key } ?: candidates.firstOrNull { it.key == model.defaultLook } ?: candidates.first()
         preferences.edit().putString("instantCamera", model.name).putString("instantFilm", instantFilm.key).apply()
         previewFilm()
+    }
+    fun stepInstantLook(direction: Int) {
+        if (!libraryReady || busy || medium != RecordingMedium.INSTANT || picker != null || direction == 0) return
+        val available = films.filter { metadata(it)?.needsAdapter != true }
+        if (available.size < 2) return
+        val index = available.indexOfFirst { it.key == instantFilm.key }.coerceAtLeast(0)
+        val next = available[Math.floorMod(index + if (direction > 0) 1 else -1, available.size)]
+        inspectFilm(next); load()
+        feedback.detent(dial, haptics, audio)
     }
     private fun restoreDigitalLook() {
         val old = library.resolveKey(preferences.getString("digitalLook-${digitalCamera.name}", null))
