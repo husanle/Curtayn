@@ -1,6 +1,7 @@
 package com.filmritual.camera
 
 internal val imprintTranslations = mapOf(
+    "柔光点阵 · 样片参考" to "Soft dot matrix · photo reference",
     "尼康 · Nice Touch" to "Nikon · Nice Touch", "佳能 · Sure Shot" to "Canon · Sure Shot",
     "富士 · Zoom Date" to "Fujifilm · Zoom Date", "Leica · Mini" to "Leica · Mini",
     "晕染点阵日期戳，固定在胶片横幅右下；竖拍随画面旋转。" to "Soft dot-matrix exposure, fixed to the film's landscape lower right; rotates with portrait shots.",

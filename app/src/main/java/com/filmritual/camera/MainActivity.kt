@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var feedback: Feedback
     private lateinit var motion: MotionHint
     private lateinit var horizonSensor: HorizonSensor
-    var autoAdvance by mutableStateOf(false)
+    var autoAdvance by mutableStateOf(true)
         private set
     var horizonEnabled by mutableStateOf(true)
         private set
@@ -148,7 +148,10 @@ class MainActivity : ComponentActivity() {
         feedback = Feedback(this)
         motion = MotionHint(this) { shaky = it }
         horizonSensor = HorizonSensor(this, { display?.rotation ?: 0 }) { horizon = it }
-        autoAdvance = preferences.getBoolean("autoAdvance", false)
+        if (!preferences.getBoolean("advanceModeV3", false)) {
+            preferences.edit().putBoolean("autoAdvance", true).putBoolean("advanceModeV3", true).apply()
+        }
+        autoAdvance = preferences.getBoolean("autoAdvance", true)
         horizonEnabled = preferences.getBoolean("horizonEnabled", true)
         independentFinder = preferences.getString("finder", null)?.let { enumOr(it, Finder.LEICA) }
         shutter = enumOr(preferences.getString("shutter", null), Shutter.FM2)
@@ -157,6 +160,10 @@ class MainActivity : ComponentActivity() {
         dial = enumOr(preferences.getString("dial", null), DialStyle.BLACK)
         meteringMode = enumOr(preferences.getString("meteringMode", null), MeteringMode.WEIGHTED)
         imprintStyle = enumOr(preferences.getString("imprintStyle", null), ImprintStyle.OFF)
+        if (!preferences.getBoolean("softDotImprintV2", false)) {
+            if (imprintStyle != ImprintStyle.OFF) imprintStyle = ImprintStyle.SOFT_DOT
+            preferences.edit().putBoolean("softDotImprintV2", true).putString("imprintStyle", imprintStyle.name).apply()
+        }
         imprintTime = preferences.getBoolean("imprintTime", false)
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
@@ -447,8 +454,9 @@ class MainActivity : ComponentActivity() {
     }
     fun toggleAutoAdvance(value: Boolean) {
         if (!libraryReady || roll.phase == Phase.CAPTURING || deleteCubeBusy) return
+        if (autoAdvance == value) return
         autoAdvance = value
-        roll = roll.forAdvanceMode(value)
+        roll = roll.switchAdvanceMode(value)
         preferences.edit().putBoolean("autoAdvance", value).apply()
         storeRoll(); feedback.detent(dial, haptics, audio)
     }

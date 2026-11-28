@@ -15,6 +15,9 @@ class ImprintLanguageTest {
         assertEquals("'26 11 22  00:05", DateImprint(ImprintStyle.FUJI, true, midnight, shanghai).text)
         assertEquals("'26 11 21", DateImprint(ImprintStyle.FUJI, false, midnight, ZoneId.of("UTC")).text)
         assertEquals("", DateImprint(ImprintStyle.OFF, true, midnight, shanghai).text)
+        assertEquals("26 11 22", DateImprint(ImprintStyle.SOFT_DOT, false, midnight, shanghai).text)
+        assertEquals("26 11 22  00:05", DateImprint(ImprintStyle.SOFT_DOT, true, midnight, shanghai).text)
+        assertEquals("Soft dot matrix · photo reference", translate(ImprintStyle.SOFT_DOT.title, UiLanguage.EN))
     }
 
     @Test fun manualLanguageAlwaysOverridesIpAndSystem() {

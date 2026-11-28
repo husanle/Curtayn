@@ -118,7 +118,8 @@ class ClassicCubeUiTest {
         compose.runOnIdle {
             assertNull(app.picker)
             assertEquals("MyWarm", app.roll.film.label)
-            assertEquals(Phase.NEEDS_WIND, app.roll.phase)
+            assertTrue(app.autoAdvance)
+            assertEquals(Phase.ARMED, app.roll.phase)
             assertTrue(source.delete())
         }
         compose.activityRule.scenario.recreate()

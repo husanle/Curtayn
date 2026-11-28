@@ -22,13 +22,15 @@ internal object DateBackRenderer {
     private val cache = LruCache<String, Raster>(16)
 
     private fun face(style: ImprintStyle) = when (style) {
-        ImprintStyle.CANON -> Face(.50f, .70f, .083f, .012f, .028f,
+        ImprintStyle.CANON -> Face(.62f, .86f, .083f, .012f, .028f,
             Color.rgb(255, 174, 58), Color.rgb(231, 74, 19), .54f)
-        ImprintStyle.FUJI -> Face(.46f, .65f, .075f, -.018f, .028f,
+        ImprintStyle.FUJI -> Face(.64f, .86f, .075f, -.018f, .028f,
             Color.rgb(255, 185, 78), Color.rgb(238, 92, 25), .62f)
-        ImprintStyle.LEICA -> Face(.43f, .64f, .072f, .015f, .027f,
+        ImprintStyle.LEICA -> Face(.60f, .84f, .072f, .015f, .027f,
             Color.rgb(255, 155, 62), Color.rgb(226, 62, 20), .60f)
-        else -> Face(.48f, .68f, .077f, 0f, .029f,
+        ImprintStyle.SOFT_DOT -> Face(.66f, .88f, .081f, .008f, .027f,
+            Color.rgb(255, 223, 133), Color.rgb(245, 154, 61), .82f)
+        else -> Face(.63f, .86f, .077f, 0f, .029f,
             Color.rgb(255, 168, 66), Color.rgb(234, 77, 20), .58f)
     }
 
@@ -100,7 +102,7 @@ internal object DateBackRenderer {
                 dots.forEachIndexed { column, dot -> if (dot == '1') {
                     val dy = radius + row * (h - radius * 2) / 6
                     val dx = radius + column * (w - radius * 2) / 4
-                    paint.alpha = 222 + ((text.hashCode() + index * 7 + row * 13 + column * 3) and 31)
+                    paint.alpha = 204 + ((text.hashCode() + index * 7 + row * 13 + column * 3) and 31)
                     canvas.drawCircle(x + dx + dy * face.slant, y + dy, radius, paint)
                 } }
             }
@@ -116,7 +118,7 @@ internal object DateBackRenderer {
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         for (i in pixels.indices) {
             val noise = ((i * 73856093) xor text.hashCode()).ushr(4) and 31
-            val alpha = (Color.alpha(pixels[i]) * (.94f + noise * (.06f / 31))).roundToInt()
+            val alpha = (Color.alpha(pixels[i]) * (.84f + noise * (.16f / 31))).roundToInt()
             pixels[i] = Color.argb(alpha, 255, 255, 255)
         }
         bitmap.setPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
@@ -125,8 +127,10 @@ internal object DateBackRenderer {
             val filter = Paint().apply { maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL) }
             return Layer(bitmap.extractAlpha(filter, offset), offset[0], offset[1], color, alpha)
         }
-        val result = Raster(advance, listOf(
-            spread(3.0f, face.glow, 42), spread(1.45f, face.tint, 92), spread(face.softness, face.tint, 218)))
+        val result = Raster(advance, if (style == ImprintStyle.SOFT_DOT) listOf(
+            spread(5.2f, face.glow, 34), spread(2.05f, face.tint, 118), spread(face.softness, face.tint, 210),
+            spread(.24f, Color.rgb(255, 233, 161), 65)) else listOf(
+            spread(3.8f, face.glow, 38), spread(1.65f, face.tint, 96), spread(face.softness, face.tint, 212)))
         bitmap.recycle()
         cache.put(key, result)
         return result
