@@ -64,6 +64,11 @@ class InstantCameraUiTest {
             compose.onNodeWithTag("instant-shutter").assertIsDisplayed()
             compose.onNodeWithTag("camera-facing-toggle").assertIsDisplayed()
             compose.onNodeWithTag("instant-dial").assertIsDisplayed()
+            val panel = compose.onNodeWithTag("instant-control-plate").fetchSemanticsNode().boundsInRoot
+            val release = compose.onNodeWithTag("instant-shutter").fetchSemanticsNode().boundsInRoot
+            val wheel = compose.onNodeWithTag("instant-dial").fetchSemanticsNode().boundsInRoot
+            assertTrue("Right-hand release for ${model.title}", release.center.x > panel.center.x)
+            assertTrue("Color wheel on the left for ${model.title}", wheel.center.x < panel.center.x)
             compose.onNodeWithTag("asset:${model.artwork}").assertDoesNotExist()
             compose.onNodeWithText("拨动色彩环 · 点击选相纸").assertIsDisplayed()
             compose.runOnIdle { assertEquals(model.defaultLook, app.instantFilm.key) }

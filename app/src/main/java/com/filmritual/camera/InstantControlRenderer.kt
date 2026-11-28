@@ -20,6 +20,8 @@ internal class InstantControlRenderer(private val source: Bitmap) {
         val factor = maxOf(width / source.width, height / source.height)
         surface.setScale(factor, factor)
         surface.postTranslate((width - source.width * factor) / 2, (height - source.height * factor) / 2)
+        // Arrange this unlettered control surface with the shutter on the user's right.
+        surface.postScale(-1f, 1f, width / 2, height / 2)
         paint.shader = null
         canvas.drawBitmap(source, surface, paint)
         fun movingPart(zone: ControlCircle, rotate: Boolean) {

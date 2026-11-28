@@ -9,10 +9,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +22,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -33,17 +37,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Clear near-zero export alpha so rotating the transparent sprite cannot reveal its canvas edge.
+private val selectorEdgeFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+    1f, 0f, 0f, 0f, 0f,
+    0f, 1f, 0f, 0f, 0f,
+    0f, 0f, 1f, 0f, 0f,
+    0f, 0f, 0f, 255f / 252f, -3f * 255f / 252f
+)))
+
 @Composable
 internal fun AdvanceModeButton(app: MainActivity) {
     val label = if (app.autoAdvance) "自动过片" else "手动过片"
     val angle by animateFloatAsState(if (app.autoAdvance) 18f else -12f, label = "advance selector")
+    val interactions = remember { MutableInteractionSource() }
     Box(Modifier.size(76.dp, 64.dp).testTag("advance-mode-toggle")
         .semantics { contentDescription = app.text("切换过片模式"); stateDescription = app.text(label) }
-        .toggleable(app.autoAdvance, enabled = app.libraryReady && app.roll.phase != Phase.CAPTURING && !app.deleteCubeBusy,
+        .toggleable(app.autoAdvance, interactionSource = interactions, indication = null,
+            enabled = app.libraryReady && app.roll.phase != Phase.CAPTURING && !app.deleteCubeBusy,
             role = Role.Switch, onValueChange = app::toggleAutoAdvance), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.advance_mode_selector), null, Modifier.size(64.dp).graphicsLayer {
             transformOrigin = TransformOrigin(.645f, .613f); rotationZ = angle
-        })
+        }, colorFilter = selectorEdgeFilter)
         FilmText(if (app.autoAdvance) "A" else "M", modifier = Modifier.offset(x = 9.3.dp, y = 7.2.dp),
             color = if (app.autoAdvance) brass else paper, fontFamily = mono, fontWeight = FontWeight.Bold, fontSize = 10.sp)
     }

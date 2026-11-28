@@ -40,7 +40,19 @@ class CameraAssistsUiTest {
         }
         compose.onNodeWithTag("advance-mode-toggle").assertIsOff()
         screenshot("selector-manual")
-        compose.onNodeWithTag("advance-mode-toggle").performClick().assertIsOn()
+        val resting = snapshot()
+        compose.mainClock.autoAdvance = false
+        val held: Bitmap
+        try {
+            compose.onNodeWithTag("advance-mode-toggle").performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(240)
+            held = snapshot()
+            screenshot("selector-held")
+            compose.onNodeWithTag("advance-mode-toggle").performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(700)
+        } finally { compose.mainClock.autoAdvance = true }
+        assertTrue("Holding the M/A selector must not draw a rectangular touch highlight", resting.sameAs(held))
+        compose.onNodeWithTag("advance-mode-toggle").assertIsOn()
         compose.runOnIdle { assertEquals(Phase.ARMED, app.roll.phase) }
         screenshot("selector-auto")
         compose.onNodeWithTag("advance-mode-toggle").performClick().assertIsOff()
@@ -61,10 +73,14 @@ class CameraAssistsUiTest {
         }
         screenshot("horizon-guide")
     }
-    private fun screenshot(name: String) = compose.runOnIdle {
+    private fun snapshot(): Bitmap = compose.runOnIdle {
         val view = compose.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
+        bitmap
+    }
+    private fun screenshot(name: String) {
+        val bitmap = snapshot()
         File("build/assist-ui/$name.png").apply { parentFile?.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
