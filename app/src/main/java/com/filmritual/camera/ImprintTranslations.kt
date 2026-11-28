@@ -1,6 +1,7 @@
 package com.filmritual.camera
 
 internal val imprintTranslations = mapOf(
+    "时间戳亮度" to "Date imprint brightness",
     "柔光点阵 · 样片参考" to "Soft dot matrix · photo reference",
     "尼康 · Nice Touch" to "Nikon · Nice Touch", "佳能 · Sure Shot" to "Canon · Sure Shot",
     "富士 · Zoom Date" to "Fujifilm · Zoom Date", "Leica · Mini" to "Leica · Mini",

@@ -319,7 +319,7 @@ class CameraPipeline(
                                 result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION))
                             if (android.os.SystemClock.elapsedRealtime() - diagnosticAt > 1200) {
                                 diagnosticAt = android.os.SystemClock.elapsedRealtime()
-                                show(state.copy(diagnostics = "mode=${if (compatibleZoom) "logical zoom" else "physical"}\nrequested=${selected.parent}/${selected.physical ?: "auto"}\nactivePhysical=${physicalId ?: "not reported"}\nphysicalResults=${physicalResults.keys.joinToString().ifBlank { "not reported" }}\nfocal=${focal ?: "not reported"}mm zoom=${actualZoom ?: 1f}\nexposureNs=$exposureNs sensorIso=$sensorIso stillRotation=$deviceRotation\n" + metering.diagnostics + diagnosticCatalog))
+                                show(state.copy(diagnostics = "mode=${if (useCompatible && path != null) "logical zoom" else "physical"}\nrequested=${selected.parent}/${selected.physical ?: "auto"}\nactivePhysical=${physicalId ?: "not reported"}\nphysicalResults=${physicalResults.keys.joinToString().ifBlank { "not reported" }}\nfocal=${focal ?: "not reported"}mm zoom=${actualZoom ?: 1f}\nexposureNs=$exposureNs sensorIso=$sensorIso stillRotation=$deviceRotation\n" + metering.diagnostics + diagnosticCatalog))
                             }
                         }
                     }

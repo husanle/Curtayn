@@ -11,7 +11,10 @@ enum class ImprintStyle(val title: String) {
     OFF("关闭"), NIKON("尼康 · Nice Touch"), CANON("佳能 · Sure Shot"), FUJI("富士 · Zoom Date"), LEICA("Leica · Mini"), SOFT_DOT("柔光点阵 · 样片参考")
 }
 
-data class DateImprint(val style: ImprintStyle, val withTime: Boolean, val instant: Instant, val zone: ZoneId) {
+internal fun normalizedImprintBrightness(value: Float): Float = if (value.isFinite()) value.coerceIn(0f, 2f) else 1f
+
+data class DateImprint(val style: ImprintStyle, val withTime: Boolean, val instant: Instant, val zone: ZoneId,
+    val brightness: Float = 1f) {
     val text: String get() {
         val pattern = when (style) {
             ImprintStyle.NIKON -> "''yy MM dd"

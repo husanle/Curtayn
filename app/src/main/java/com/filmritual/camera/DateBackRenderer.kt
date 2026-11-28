@@ -38,6 +38,8 @@ internal object DateBackRenderer {
     fun draw(canvas: Canvas, stamp: DateImprint, bounds: RectF, displayScale: Float) {
         val text = stamp.text
         if (text.isEmpty() || bounds.width() <= 0 || bounds.height() <= 0 || !displayScale.isFinite() || displayScale <= 0) return
+        val brightness = normalizedImprintBrightness(stamp.brightness)
+        if (brightness == 0f) return
         val face = face(stamp.style)
         val raster = raster(stamp.style, text, face)
         val shortSide = minOf(bounds.width(), bounds.height())
@@ -53,7 +55,7 @@ internal object DateBackRenderer {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.SCREEN }
             for (layer in raster.layers) {
                 paint.color = layer.color
-                paint.alpha = layer.alpha
+                paint.alpha = (layer.alpha * brightness).roundToInt().coerceIn(0, 255)
                 val left = x + (layer.dx - PADDING) * scale
                 val top = y + (layer.dy - PADDING) * scale
                 canvas.drawBitmap(layer.bitmap, null,

@@ -5,10 +5,13 @@ import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -26,6 +29,31 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CameraAssistsUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun dateBrightnessSliderUpdatesAndPersistsAcrossRestart() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
+        val app = compose.activity
+        compose.runOnIdle {
+            app.chooseLanguage(LanguageChoice.CHINESE)
+            assertEquals(1f, app.imprintBrightness, 0f)
+            app.chooseImprint(ImprintStyle.SOFT_DOT)
+            app.setContent { MaterialTheme { Column(Modifier.fillMaxSize().background(ink).verticalScroll(rememberScrollState())) {
+                ImprintSettings(app)
+            } } }
+        }
+        compose.onNodeWithTag("imprint-brightness").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(.45f) }
+        compose.onNodeWithText("时间戳亮度 45%").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(.45f, app.imprintBrightness, .001f) }
+        compose.onNodeWithTag("imprint-brightness")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(1.6f) }
+        compose.onNodeWithText("时间戳亮度 160%").assertIsDisplayed()
+        screenshot("date-brightness")
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(timeoutMillis = 30000) { shadowOf(Looper.getMainLooper()).idle(); compose.activity.libraryReady }
+        compose.runOnIdle { assertEquals(1.6f, compose.activity.imprintBrightness, .001f) }
+        assertEquals("Date imprint brightness", translate("时间戳亮度", UiLanguage.EN))
+    }
+
     @Test fun referenceSelectorAndHorizonTogglePersistAcrossRestart() {
         compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
         val app = compose.activity

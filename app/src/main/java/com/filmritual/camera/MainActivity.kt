@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
         private set
     var imprintTime by mutableStateOf(false)
         private set
+    var imprintBrightness by mutableStateOf(1f)
+        private set
     var languageChoice by mutableStateOf(LanguageChoice.AUTO)
         private set
     var languageCountry by mutableStateOf<String?>(null)
@@ -240,6 +242,7 @@ class MainActivity : ComponentActivity() {
             preferences.edit().putBoolean("softDotImprintV2", true).putString("imprintStyle", imprintStyle.name).apply()
         }
         imprintTime = preferences.getBoolean("imprintTime", false)
+        imprintBrightness = normalizedImprintBrightness(preferences.getFloat("imprintBrightness", 1f))
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
         compatibleZoom = preferences.getBoolean("compatibleZoom", android.os.Build.MANUFACTURER.equals("Xiaomi", true))
@@ -364,6 +367,10 @@ class MainActivity : ComponentActivity() {
     fun toggleImprintTime(value: Boolean) {
         imprintTime = value
         preferences.edit().putBoolean("imprintTime", value).apply()
+    }
+    fun chooseImprintBrightness(value: Float) {
+        imprintBrightness = normalizedImprintBrightness(value)
+        preferences.edit().putFloat("imprintBrightness", imprintBrightness).apply()
     }
     fun chooseLanguage(choice: LanguageChoice) {
         languageChoice = choice
@@ -582,7 +589,7 @@ class MainActivity : ComponentActivity() {
         val useAudio = audio
         notice = null
         val edge = if (captureMedium == RecordingMedium.FILM && filmEdges && roll.film.hasPerforations) FilmEdge(roll.film, roll.frames + 1) else null
-        val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault()) }
+        val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness) }
         val accepted = pipeline?.shoot(render, edge, imprint, {
             flash++
             if (captureMedium == RecordingMedium.FILM) feedback.exposed(style, useHaptics, useAudio)
