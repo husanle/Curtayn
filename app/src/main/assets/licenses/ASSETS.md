@@ -26,3 +26,8 @@ Curtayn 图标由 ImageGen 根据 Nikon FM2 顶板实拍重绘，取局部控制
 ## 通用胶卷与日期戳
 
 缺少对应图片的预设使用内置 ImageGen 生成的无品牌透明 135 卷壳，按预设键稳定随机换色。已有真实素材优先。日期戳采用原创晕染点阵，原厂资料仅作参考，详见 DATEBACK-REFERENCES.md；生成记录见 tools/default-film-generation.json。
+
+
+## M/A 过片模式选择件
+
+按用户参考照片，用内置 ImageGen 重绘为透明黑色金属拨片。轴孔内 A/M 文字和两种状态位置由程序绘制。素材位于 app/src/main/res/drawable-nodpi/advance_mode_selector.png；提示记录 tools/advance-selector-generation.json。

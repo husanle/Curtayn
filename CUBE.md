@@ -1,4 +1,4 @@
-# Curtayn CUBE 0.3.10-cube.2
+# Curtayn CUBE 0.3.10-cube.3
 
 这是从非 Duo 的 `v0.3.9` 分出的独立相机版本。应用名 Curtayn CUBE，包名 `com.filmritual.camera.cube`，Android 11 及以上可用；原版 Curtayn 和 Duo 仍可独立安装、使用。
 
@@ -15,7 +15,7 @@
 
 ## 格式与处理
 
-支持 UTF-8、2–65 阶的纯 3D CUBE，检查尺寸、行数、有限数值以及 0–1 的 DOMAIN。1D、混合 1D/3D 和非标准 DOMAIN 不支持。SDR / RGB8 处理，超出 0–1 的输出会裁切；当前功能不是 HDR / Log 输入转换器。
+支持多种编码、3D、1D、混合 1D/3D 及输入范围归一，完整格式能力和限制见 CUBE-COMPATIBILITY.md。SDR / RGB8 处理，超出 0–1 的输出会裁切；当前功能不是 HDR / Log 输入转换器。
 
 普通 L.MONO、Cinelike D2、Portrait 等 SDR 照片风格可试用，旧索引中的误禁用会自动重新判断。重新导入重复文件会刷新头标签和输入说明。未适配 Log、Linear、HLG/PQ 文件可入库，点击显示输入说明。未注明输入的文件标为待试拍；松下 Standard 也不等于手机原生颜色。
 
@@ -42,3 +42,8 @@ LUT 按需加载，CPU 缓存最多 8 个，GPU 纹理最多 6 个。切换预�
 针对已核对的 10 个 Phantom/ARRI 创意 LUT，随包带有手机 SDR 近似适配缓存。按完整源文件 SHA-256 匹配，导入原文件或载入已有导入时会自动采用手机输入版本；无需改变文件名。原始私有数表继续保留。其他 Log 文件仍显示输入要求，不根据名字盲目套用。适配不能恢复手机色调映射之前的传感器信号，不构成真实相机色彩认证。
 
 适配缓存来源与公式继承 Duo 分支 tools/adapt_phantom_luts.py（sRGB → 线性 BT.709 → V-Gamut/V-Log → 原创意 LUT）；对应源文件哈希、原始路径和派生数表哈希记录在 app/src/main/assets/phone-input/index.json。常规启动和选择菜单不增加 Duo 的介质入口或全部 312 个预设。保留原有 48 个胶卷和 24 个原始 CUBE 资产。
+
+
+## CUBE.3 更新
+
+新增兼容读取、自定义 CUBE 删除、按用户图片重绘的 M/A 过片模式选择件和可关闭的水平线。详见 [导入与拍摄辅助说明](CUBE-COMPATIBILITY.md)。

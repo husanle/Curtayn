@@ -10,8 +10,8 @@ android {
         applicationId = "com.filmritual.camera.cube"
         minSdk = 30
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.3.10-cube.2"
+        versionCode = 19
+        versionName = "0.3.10-cube.3"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }

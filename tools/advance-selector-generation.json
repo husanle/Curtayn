@@ -1,0 +1,8 @@
+{
+  "method": "Built-in image_gen",
+  "prompt": "Use case: background-extraction / precise-object-edit. Asset type: transparent photographic sprite for a small manual/automatic film-advance selector in an Android camera app. Input image is the edit target and shape/material reference. Isolate and cleanly redraw ONLY the black metal selector lever: rounded rectangular short finger tab at upper left with a pale warm yellow/ivory inset strip, connected to a large circular pivot ring at lower right. Keep its distinctive diagonal upper-left to lower-right silhouette, black enamel metal, thin worn silver bevel highlights, the single ivory inset, realistic top-down product detail. Remove all camera leather, all camera body, and every surrounding object. The pivot ring's center must be an actual transparent hole, as must the entire background. Retain the relative proportions of the provided lever; do not turn it into a toggle pill or invent a screw, extra buttons, letters, text, logos or decorative parts. Reconstruct only the small missing edge of the lever if cropped. Entire object fully visible, generous 8 percent transparent margin, square canvas, flat top-down view with soft upper-left lighting. No cast background shadow, no surface, no watermark, no UI labels. This is one coherent small tactile mechanical component, crisp enough for a 56dp button.",
+  "reference": "User supplied black metal selector photograph",
+  "saved_asset": "C:\\Users\\huqin\\film-camera-android\\app\\src\\main\\res\\drawable-nodpi\\advance_mode_selector.png",
+  "alpha": "Preserved; background and ring center transparent",
+  "usage": "Manual/automatic advance mode selector; two code-driven pivot positions; A/M lettering is overlaid at runtime"
+}

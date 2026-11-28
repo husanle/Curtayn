@@ -94,6 +94,7 @@ fun CameraScreen(app: MainActivity) {
         original?.let { ReferenceDialog(app, it) { original = null } }
         CubeImportDialog(app)
     CubeInputHelpDialog(app)
+    DeleteCubeDialog(app)
     }
 }
 
@@ -122,6 +123,8 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                             if (app.camera.ready) { focus = point; focusCount++; app.focus(point.x, point.y) }
                         }
                     })
+                    if (app.horizonEnabled) HorizonOverlay(app.horizon, Modifier.matchParentSize())
+                    Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { HorizonToggle(app) }
                     Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Badge(app.finder.style)
@@ -365,6 +368,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(film.label, color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
+                    if (film.isCustomCube) DeleteCubeChip(app, film)
                     FilmText(if (app.cubeInput(film)?.needsAdapter == true) "待适配 · 点击说明" else film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
             }

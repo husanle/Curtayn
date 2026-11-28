@@ -30,6 +30,33 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ClassicCubeUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun deleteLoadedCubeFallsBackAndSurvivesRestart() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
+        val initial = compose.activity
+        val source = File(initial.cacheDir, "Deletable.cube").apply { writeText("LUT_1D_SIZE 2\n0 0 0\n1 1 1\n") }
+        kotlinx.coroutines.runBlocking { CustomCubeLibrary(initial).apply { load() }.importFiles(listOf(Uri.fromFile(source))) }
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(timeoutMillis = 30000) { shadowOf(Looper.getMainLooper()).idle(); compose.activity.libraryReady }
+        val app = compose.activity
+        val film = app.films.single { it.label == "Deletable" }
+        compose.runOnIdle {
+            app.chooseLanguage(LanguageChoice.CHINESE); app.toggleAutoAdvance(true)
+            app.inspectFilm(film); app.load(); app.inspectFilm(film)
+            app.setContent { MaterialTheme { Box(Modifier.fillMaxSize()) { FilmDeck(app) {}; DeleteCubeDialog(app) } } }
+        }
+        compose.onNodeWithTag("delete-${film.key}").performClick()
+        compose.onNodeWithText("删除 CUBE").assertIsDisplayed()
+        compose.onNodeWithTag("cube-delete-confirm").performClick()
+        compose.waitUntil(timeoutMillis = 30000) { shadowOf(Looper.getMainLooper()).idle(); !app.deleteCubeBusy && app.cubeInput(film) == null }
+        compose.runOnIdle {
+            assertEquals(Film.EKTAR.key, app.roll.film.key)
+            assertEquals(Phase.ARMED, app.roll.phase)
+            assertTrue(source.isFile)
+        }
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(timeoutMillis = 30000) { shadowOf(Looper.getMainLooper()).idle(); compose.activity.libraryReady }
+        compose.runOnIdle { assertFalse(compose.activity.films.any { it.key == film.key }) }
+    }
 
     @Test fun blockedCubeTapShowsExplanation() {
         compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }

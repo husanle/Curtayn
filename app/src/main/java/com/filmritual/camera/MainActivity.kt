@@ -40,6 +40,17 @@ class MainActivity : ComponentActivity() {
     private var pipeline: CameraPipeline? = null
     private lateinit var feedback: Feedback
     private lateinit var motion: MotionHint
+    private lateinit var horizonSensor: HorizonSensor
+    var autoAdvance by mutableStateOf(false)
+        private set
+    var horizonEnabled by mutableStateOf(true)
+        private set
+    internal var horizon by mutableStateOf<HorizonReading?>(null)
+        private set
+    var cubeToDelete by mutableStateOf<Film?>(null)
+        private set
+    var deleteCubeBusy by mutableStateOf(false)
+        private set
     private var feedbackPreview: Job? = null
     var camera by mutableStateOf(CameraState())
         private set
@@ -136,6 +147,9 @@ class MainActivity : ComponentActivity() {
         }
         feedback = Feedback(this)
         motion = MotionHint(this) { shaky = it }
+        horizonSensor = HorizonSensor(this, { display?.rotation ?: 0 }) { horizon = it }
+        autoAdvance = preferences.getBoolean("autoAdvance", false)
+        horizonEnabled = preferences.getBoolean("horizonEnabled", true)
         independentFinder = preferences.getString("finder", null)?.let { enumOr(it, Finder.LEICA) }
         shutter = enumOr(preferences.getString("shutter", null), Shutter.FM2)
         brandLocked = preferences.getBoolean("brandLocked", true)
@@ -179,7 +193,7 @@ class MainActivity : ComponentActivity() {
                     "DELTA3200" -> Film.DELTA3200
                     else -> Film.EKTAR
                 }
-                roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND)
+                roll = Roll(film, preferences.getInt("frames", 0), if (preferences.getBoolean("armed", false)) Phase.ARMED else Phase.NEEDS_WIND).forAdvanceMode(autoAdvance)
                 filmIso = preferences.getInt("grainIso", film.iso).coerceIn(25, 3200)
                 libraryReady = true
                 tiles = filmTiles
@@ -224,8 +238,9 @@ class MainActivity : ComponentActivity() {
         permitted = hasCamera()
         connect()
         if (motionEnabled) motion.start()
+        if (horizonEnabled) horizonSensor.start()
     }
-    override fun onPause() { feedbackPreview?.cancel(); motion.stop(); super.onPause() }
+    override fun onPause() { feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
     override fun onDestroy() { pipeline?.close(); feedback.close(); super.onDestroy() }
 
     fun chooseLens(equivalent: Int) {
@@ -369,7 +384,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun inspectFilm(film: Film) {
-        if (!libraryReady || roll.phase == Phase.CAPTURING) return
+        if (!libraryReady || roll.phase == Phase.CAPTURING || deleteCubeBusy) return
         if (cubeInput(film)?.needsAdapter == true) { cubeInputHelp = film; return }
         picker = film
         previewFilm()
@@ -421,14 +436,49 @@ class MainActivity : ComponentActivity() {
     fun cancelPicker() { picker = null; previewFilm() }
     fun load() {
         val selected = picker ?: return
-        if (roll.phase == Phase.CAPTURING || cubeInput(selected)?.needsAdapter == true) return
+        if (deleteCubeBusy || roll.phase == Phase.CAPTURING || cubeInput(selected)?.needsAdapter == true) return
         if (selected != roll.film) {
-            roll = Roll(selected)
+            roll = Roll(selected).forAdvanceMode(autoAdvance)
             filmIso = selected.iso
             storeRoll()
         }
         cancelPicker()
         notice = null
+    }
+    fun toggleAutoAdvance(value: Boolean) {
+        if (!libraryReady || roll.phase == Phase.CAPTURING || deleteCubeBusy) return
+        autoAdvance = value
+        roll = roll.forAdvanceMode(value)
+        preferences.edit().putBoolean("autoAdvance", value).apply()
+        storeRoll(); feedback.detent(dial, haptics, audio)
+    }
+    fun toggleHorizon(value: Boolean) {
+        horizonEnabled = value
+        preferences.edit().putBoolean("horizonEnabled", value).apply()
+        if (value) horizonSensor.start() else horizonSensor.stop()
+    }
+    fun requestCubeDelete(film: Film) {
+        if (!deleteCubeBusy && !importingCubes && roll.phase != Phase.CAPTURING && cubeLibrary.find(film) != null) cubeToDelete = film
+    }
+    fun cancelCubeDelete() { if (!deleteCubeBusy) cubeToDelete = null }
+    fun confirmCubeDelete() {
+        val selected = cubeToDelete ?: return
+        if (deleteCubeBusy || importingCubes || roll.phase == Phase.CAPTURING) return
+        deleteCubeBusy = true
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { check(cubeLibrary.delete(selected.key)) } }
+            if (result.isSuccess) {
+                films = catalog + cubeLibrary.presets().map(CustomCube::film)
+                if (roll.film.key == selected.key) {
+                    roll = Roll(catalog.firstOrNull { it.key == Film.EKTAR.key } ?: Film.EKTAR).forAdvanceMode(autoAdvance)
+                    filmIso = roll.film.iso; storeRoll()
+                }
+                if (picker?.key == selected.key) picker = roll.film
+                if (cubeInputHelp?.key == selected.key) cubeInputHelp = null
+                previewFilm(); notice = "CUBE 已删除"
+            } else notice = "删除失败，请重试"
+            deleteCubeBusy = false; cubeToDelete = null
+        }
     }
     fun wind() {
         if (picker != null || roll.phase != Phase.NEEDS_WIND || !camera.ready) return
@@ -438,7 +488,7 @@ class MainActivity : ComponentActivity() {
         notice = null
     }
     fun shoot() {
-        if (importingCubes || picker != null || !camera.ready || roll.phase != Phase.ARMED) return
+        if (deleteCubeBusy || importingCubes || picker != null || !camera.ready || roll.phase != Phase.ARMED) return
         roll = roll.press()
         val style = shutter
         val useHaptics = haptics
@@ -450,8 +500,9 @@ class MainActivity : ComponentActivity() {
             flash++
             feedback.exposed(style, useHaptics, useAudio)
         }, { result ->
-            roll = roll.complete(result.isSuccess)
+            roll = roll.complete(result.isSuccess, autoAdvance)
             storeRoll()
+            if (result.isSuccess && autoAdvance) feedback.wind(advance, haptics, audio)
             result.onSuccess {
                 saved = it
                 notice = "${it.width} × ${it.height}"

@@ -29,6 +29,7 @@ class CustomCubeLibrary(private val context: Context) {
     private val index = File(directory, "index.json")
     private val records = ConcurrentHashMap<String, CustomCube>()
     private val cache = linkedMapOf<String, Cube>()
+    private val deleted = ConcurrentHashMap.newKeySet<String>()
     private val adapters by lazy { context.assets.open("phone-input/index.json").bufferedReader().use { JSONObject(it.readText()) } }
     private fun inputBasis(hash: String, name: String, header: String, previous: InputBasis? = null): InputBasis {
         adapters.optJSONObject(hash)?.let { return InputBasis(it.getString("input"), false) }
@@ -59,7 +60,19 @@ class CustomCubeLibrary(private val context: Context) {
     fun presets(): List<CustomCube> = records.values.sortedBy { it.film.label }
     fun find(film: Film): CustomCube? = records[film.key]
 
+    @Synchronized fun delete(key: String): Boolean {
+        val previous = records.remove(key) ?: return false
+        try {
+            saveIndex()
+            val file = File(directory, "$key.clut")
+            check(!file.exists() || file.delete()) { "无法删除本地 CUBE" }
+        } catch (error: Exception) { records[key] = previous; saveIndex(); throw error }
+        cache.remove(key); deleted += key
+        return true
+    }
+
     @Synchronized fun cube(film: Film): Cube {
+        if (film.key in deleted) return cube(Film.EKTAR)
         cache.remove(film.key)?.let { cache[film.key] = it; return it }
         val parsed = when {
             film.isCustomCube -> {
@@ -114,7 +127,7 @@ class CustomCubeLibrary(private val context: Context) {
                     val raw = checkNotNull(context.contentResolver.openInputStream(uri)).use { read(it) }
                     val hash = MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it.toInt() and 255) }
                     val key = "cube-$hash"
-                    val text = raw.toString(Charsets.UTF_8)
+                    val text = decodeCube(raw)
                     val header = text.take(16384)
                     val previous = records[key]
                     if (previous != null) {
@@ -134,6 +147,7 @@ class CustomCubeLibrary(private val context: Context) {
                     } catch (error: Exception) {
                         records.remove(key); target.delete(); throw error
                     } finally { pending.delete() }
+                    deleted.remove(key)
                     added += key
                 } catch (error: Exception) {
                     if (error is CancellationException || error is CubeImportLimit) throw error

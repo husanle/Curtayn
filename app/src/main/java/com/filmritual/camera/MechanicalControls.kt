@@ -96,7 +96,7 @@ internal fun MechanicalDeck(app: MainActivity, textures: BodyTextures?, openStop
     val style = app.advance
     val lever = remember(style) { style.sprite }
     val enabled = app.camera.ready
-    val canWind = enabled && phase == Phase.NEEDS_WIND
+    val canWind = enabled && !app.autoAdvance && !app.deleteCubeBusy && phase == Phase.NEEDS_WIND
     val layout = remember(style, app.shutter) { MechanicalLayout(style, app.shutter) }
     var paid by remember(style, app.roll.film, app.roll.frames, phase) { mutableFloatStateOf(0f) }
     var deflection by remember(style, app.roll.film, app.roll.frames, phase) { mutableFloatStateOf(0f) }
@@ -178,9 +178,10 @@ internal fun MechanicalDeck(app: MainActivity, textures: BodyTextures?, openStop
         )
 
         val releaseWidth = maxWidth * layout.shutterDiameter
-        MechanicalShutter(app, enabled && phase == Phase.ARMED,
+        MechanicalShutter(app, enabled && !app.deleteCubeBusy && phase == Phase.ARMED,
             Modifier.offset(maxWidth * layout.shutterX - releaseWidth / 2, maxWidth * layout.shutterY - releaseWidth / 2)
                 .size(releaseWidth))
+        Box(Modifier.align(Alignment.BottomCenter).offset(y = (-4).dp)) { AdvanceModeButton(app) }
     }
 }
 

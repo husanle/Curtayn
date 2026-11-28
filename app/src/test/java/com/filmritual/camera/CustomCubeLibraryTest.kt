@@ -16,6 +16,24 @@ internal const val identityCube = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CustomCubeLibraryTest {
+    @Test fun flexibleImportDeletionAndReimportProtectOriginalFilesAndFixedLooks() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = File(context.cacheDir, "Curve.cube").apply {
+            writeBytes("LUT_1D_SIZE 2\n1 0 0\n0 1 1\n".toByteArray(Charsets.UTF_16))
+        }
+        val library = CustomCubeLibrary(context).apply { load() }
+        assertFalse(library.delete(Film.EKTAR.key))
+        assertEquals(1, library.importFiles(listOf(Uri.fromFile(source))).added.size)
+        val film = library.presets().single().film
+        assertEquals(listOf(191, 128, 191), library.cube(film).sample(.25f, .5f, .75f))
+        assertTrue(library.delete(film.key))
+        assertFalse(library.delete(film.key))
+        assertTrue(source.isFile)
+        assertTrue(CustomCubeLibrary(context).load().isEmpty())
+        assertFalse(File(context.filesDir, "custom-cubes/${film.key}.clut").exists())
+        assertEquals(1, library.importFiles(listOf(Uri.fromFile(source))).added.size)
+        assertEquals(listOf(191, 128, 191), library.cube(film).sample(.25f, .5f, .75f))
+    }
     @Test fun photoStyleHeaderSurvivesImportAndLegacyFlagsAreReassessed() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = File(context.cacheDir, "Mono.CUBE").apply { writeText("#LUMIXPHOTOSTYLE L.MONO\n" + identityCube) }
