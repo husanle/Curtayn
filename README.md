@@ -4,12 +4,14 @@
 
 | 版本 | 适合的用途 | APK 下载 | Release |
 | --- | --- | --- | --- |
-| **Curtayn Duo 0.4.0-duo.12** | 胶片、拍立得、SD＋CF 数码相机三条路线，内置预设与自选 CUBE | **[下载 Duo APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.12/Curtayn-Duo-0.4.0-duo.12.apk)** | [Duo Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.12) |
-| **Curtayn CUBE 0.3.10-cube.8** | 经典胶片界面，自选 CUBE 与预设管理 | **[下载 CUBE APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.8/Curtayn-CUBE-0.3.10-cube.8.apk)** | [CUBE Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.8) |
+| **Curtayn Duo 0.4.0-duo.13** | 胶片、拍立得、SD＋CF 数码相机三条路线，内置预设与自选 CUBE | **[下载 Duo APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.13/Curtayn-Duo-0.4.0-duo.13.apk)** | [Duo Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.13) |
+| **Curtayn CUBE 0.3.10-cube.9** | 经典胶片界面，自选 CUBE 与预设管理 | **[下载 CUBE APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.9/Curtayn-CUBE-0.3.10-cube.9.apk)** | [CUBE Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.9) |
 
 均支持 **Android 11 及以上**，可与原版独立安装。相同路线可覆盖升级；Release 的 **Assets** 中同时提供 APK 和 SHA-256 校验文件。`Source code` 为源码压缩包。
 
-两个衍生版均含时间戳亮度、位置微调和镜头检测更新。副摄可用性随手机和固件变化，K80 / X300 Ultra 尚待对应版本的真机验收。
+两个衍生版均含时间戳亮度／位置微调、镜头兼容检测和文字报告，以及针对长焦无响应的超时、出帧确认和主摄恢复保护。副摄可用性随手机和固件变化，K80 / X300 Ultra 尚待真机验收。
+
+Redmi K80 可另选 [独立兼容测试 T2 Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-k80.2)（[下载 K80 T2 APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-k80.2/Curtayn-CUBE-K80-Test-0.3.10-k80.2.apk)）。它使用特殊包名，与正常版的数据独立；不保证当前固件开放超广角。若同包名已被其他相机占用，请保留已有相机。
 
 ---
 
