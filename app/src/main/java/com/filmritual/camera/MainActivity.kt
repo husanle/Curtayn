@@ -74,6 +74,11 @@ class MainActivity : ComponentActivity() {
         private set
     var imprintBrightness by mutableStateOf(1f)
         private set
+    var imprintOffsetX by mutableStateOf(DEFAULT_IMPRINT_OFFSET)
+        private set
+    var imprintOffsetY by mutableStateOf(DEFAULT_IMPRINT_OFFSET)
+        private set
+
     var languageChoice by mutableStateOf(LanguageChoice.AUTO)
         private set
     var languageCountry by mutableStateOf<String?>(null)
@@ -168,6 +173,8 @@ class MainActivity : ComponentActivity() {
         }
         imprintTime = preferences.getBoolean("imprintTime", false)
         imprintBrightness = normalizedImprintBrightness(preferences.getFloat("imprintBrightness", 1f))
+        imprintOffsetX = normalizedImprintOffset(preferences.getFloat("imprintOffsetX", DEFAULT_IMPRINT_OFFSET))
+        imprintOffsetY = normalizedImprintOffset(preferences.getFloat("imprintOffsetY", DEFAULT_IMPRINT_OFFSET))
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
         compatibleZoom = preferences.getBoolean("compatibleZoom", android.os.Build.MANUFACTURER.equals("Xiaomi", true))
@@ -280,6 +287,18 @@ class MainActivity : ComponentActivity() {
         imprintBrightness = normalizedImprintBrightness(value)
         preferences.edit().putFloat("imprintBrightness", imprintBrightness).apply()
     }
+    fun chooseImprintOffsetX(value: Float) {
+        imprintOffsetX = normalizedImprintOffset(value)
+        preferences.edit().putFloat("imprintOffsetX", imprintOffsetX).apply()
+    }
+    fun chooseImprintOffsetY(value: Float) {
+        imprintOffsetY = normalizedImprintOffset(value)
+        preferences.edit().putFloat("imprintOffsetY", imprintOffsetY).apply()
+    }
+    fun resetImprintPosition() {
+        chooseImprintOffsetX(DEFAULT_IMPRINT_OFFSET)
+        chooseImprintOffsetY(DEFAULT_IMPRINT_OFFSET)
+    }
     fun chooseLanguage(choice: LanguageChoice) {
         languageChoice = choice
         notice = null
@@ -309,6 +328,12 @@ class MainActivity : ComponentActivity() {
         meteringSpot = null
         preferences.edit().putBoolean("compatibleZoom", value).apply()
         pipeline?.setCompatibleZoom(value)
+    }
+
+    fun rescanLenses() {
+        if (roll.phase == Phase.CAPTURING || importingCubes || deleteCubeBusy) return
+        meteringSpot = null
+        pipeline?.rescanLenses()
     }
 
     fun focus(x: Float, y: Float) {
@@ -510,7 +535,7 @@ class MainActivity : ComponentActivity() {
         val useAudio = audio
         notice = null
         val edge = if (filmEdges && roll.film.hasPerforations) FilmEdge(roll.film, roll.frames + 1) else null
-        val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness) }
+        val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness, imprintOffsetX, imprintOffsetY) }
         val accepted = pipeline?.shoot(currentRender(), edge, imprint, {
             flash++
             feedback.exposed(style, useHaptics, useAudio)

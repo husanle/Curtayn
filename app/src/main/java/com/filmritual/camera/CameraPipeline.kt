@@ -43,7 +43,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.math.hypot
 
 @OptIn(ExperimentalCamera2Interop::class)
 class CameraPipeline(
@@ -140,7 +139,7 @@ class CameraPipeline(
         show(state.copy(available = native, lensLabels = nativeLensLabels(native, mainLens)))
     }
 
-    private fun changeZoom(equivalent: Int?, nativeOnly: Boolean = false): Boolean {
+    private fun changeZoom(equivalent: Int?, nativeOnly: Boolean = false, onFailure: (() -> Unit)? = null): Boolean {
         val session = camera ?: return false
         val range = session.cameraInfo.zoomState.value ?: return false
         val ratio = if (nativeOnly) 1f else {
@@ -152,14 +151,18 @@ class CameraPipeline(
         val previous = state.current
         zoomPending = true
         show(state.copy(ready = false, message = "正在打开镜头…"))
-        val future = session.cameraControl.setZoomRatio(ratio)
+        val future = runCatching { session.cameraControl.setZoomRatio(ratio) }.getOrElse {
+            zoomPending = false
+            if (onFailure != null) onFailure() else show(state.copy(ready = previewReady, current = previous, message = "变焦失败"))
+            return true
+        }
         future.addListener({
             if (closed || request != zoomRequest || session != camera) return@addListener
             zoomPending = false
             if (runCatching { future.get() }.isSuccess) {
                 if (previewReady) lastReady = equivalent
                 show(state.copy(ready = previewReady, current = equivalent, message = null))
-            } else show(state.copy(ready = previewReady, current = previous, message = "变焦失败"))
+            } else if (onFailure != null) onFailure() else show(state.copy(ready = previewReady, current = previous, message = "变焦失败"))
         }, main)
         return true
     }
@@ -186,20 +189,50 @@ class CameraPipeline(
         }, main)
     }
 
+    fun rescanLenses() {
+        if (closed || captureInProgress) return
+        val source = provider ?: return
+        unavailable = emptySet()
+        scan(source)
+        switchTo(state.current?.takeIf { it in paths } ?: mainLens ?: 0, force = true)
+    }
+
     private fun scan(source: ProcessCameraProvider) {
         val manager = context.getSystemService(CameraManager::class.java)
-        val rear = source.availableCameraInfos.filter { it.lensFacing == CameraSelector.LENS_FACING_BACK }
-            .map { Camera2CameraInfo.from(it).cameraId }
-        val primary = runCatching { Camera2CameraInfo.from(source.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA)).cameraId }.getOrNull() ?: rear.firstOrNull()
+        val facing = CameraSelector.LENS_FACING_BACK
+        val logical = source.availableCameraInfos.mapNotNull { info ->
+            runCatching { if (info.lensFacing == facing) Camera2CameraInfo.from(info).cameraId to info else null }.getOrNull()
+        }.toMap()
+        val primary = runCatching { Camera2CameraInfo.from(source.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA)).cameraId }.getOrNull() ?: logical.keys.firstOrNull()
+        val report = mutableListOf("facing=back", "CameraX=${logical.keys.joinToString()}")
+        val visibleIds = runCatching { manager.cameraIdList.toSet() }.getOrDefault(emptySet())
+        report += "Camera2=${visibleIds.joinToString()}"
+        // Camera2 IDs excluded by CameraX are reported instead of silently disappearing.
+        for (id in visibleIds - logical.keys) {
+            runCatching {
+                val metadata = manager.getCameraCharacteristics(id)
+                if (metadata.get(CameraCharacteristics.LENS_FACING) == facing)
+                    report += "id=$id not exposed by CameraX; capabilities=${metadata.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.joinToString()}"
+            }.onFailure { report += "id=$id metadata denied: ${it.javaClass.simpleName}" }
+        }
         val candidates = buildList {
-            for (parent in rear) {
-                val metadata = runCatching { manager.getCameraCharacteristics(parent) }.getOrNull() ?: continue
-                val standalone = runCatching { toPath(metadata, parent, null) }.getOrNull()
+            for ((parent, cameraInfo) in logical) {
+                val metadata = runCatching { manager.getCameraCharacteristics(parent) }.getOrNull()
+                val alternate = Camera2CameraInfo.from(cameraInfo)
+                val standalone = toPath(metadata, parent, null, alternate = alternate)
                 if (parent == primary) fallbackPrimary = standalone ?: CameraPath(parent, null, Double.NaN, Float.NaN)
-                if (standalone != null) add(standalone)
-                for (physical in metadata.physicalCameraIds) {
-                    val info = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull() ?: continue
-                    runCatching { toPath(info, parent, physical, metadata) }.getOrNull()?.let(::add)
+                if (standalone != null) add(standalone) else report += "id=$parent: no usable JPEG/sensor geometry"
+                // Query both public APIs; retain cached CameraX metadata when a vendor's
+                // direct getCameraCharacteristics call fails for a physical-only ID.
+                val physicalInfos = runCatching {
+                    cameraInfo.physicalCameraInfos.associate { Camera2CameraInfo.from(it).let { camera2 -> camera2.cameraId to camera2 } }
+                }.getOrDefault(emptyMap())
+                val physicalIds =
+                    runCatching { metadata?.physicalCameraIds.orEmpty() }.getOrDefault(emptySet()) + physicalInfos.keys
+                for (physical in physicalIds) {
+                    val info = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull()
+                    val found = toPath(info, parent, physical, metadata, physicalInfos[physical])
+                    if (found != null) add(found) else report += "id=$parent/$physical: no RGB JPEG path or sensor geometry"
                 }
             }
         }
@@ -207,45 +240,72 @@ class CameraPipeline(
         mainLens = fallbackPrimary?.takeIf { it.equivalent.isFinite() }?.let { primaryPath ->
             paths.entries.firstOrNull { primaryPath in it.value }?.key
         }
-        diagnosticCatalog = candidates.joinToString("\n") { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
+        report += candidates.map { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
+        diagnosticCatalog = report.joinToString("\n")
         show(state.copy(diagnostics = diagnosticCatalog))
         updateAvailable()
     }
 
-    private fun toPath(info: CameraCharacteristics, parent: String, physical: String?, fallback: CameraCharacteristics? = null): CameraPath? {
-        val ownMap = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val streamMap = ownMap?.takeIf { !it.getOutputSizes(ImageFormat.JPEG).isNullOrEmpty() ||
-            !it.getHighResolutionOutputSizes(ImageFormat.JPEG).isNullOrEmpty() }
-            ?: fallback?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return null
-        if (streamMap.getOutputSizes(ImageFormat.JPEG).isNullOrEmpty() &&
-            streamMap.getHighResolutionOutputSizes(ImageFormat.JPEG).isNullOrEmpty()) return null
-        val sensor = info.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null
-        val focal = info.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull { it.isFinite() && it > 0 } ?: return null
-        val equivalent = 43.2666 * focal / hypot(sensor.width.toDouble(), sensor.height.toDouble())
-        return CameraPath(parent, physical, equivalent, focal).takeIf { equivalent.isFinite() }
+    private fun toPath(info: CameraCharacteristics?, parent: String, physical: String?, fallback: CameraCharacteristics? = null,
+        alternate: Camera2CameraInfo? = null): CameraPath? {
+        fun <T> read(key: CameraCharacteristics.Key<T>): T? = runCatching { info?.get(key) }.getOrNull()
+            ?: runCatching { alternate?.getCameraCharacteristic(key) }.getOrNull()
+        val ownMap = read(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val ownJpeg = runCatching { ownMap?.getOutputSizes(ImageFormat.JPEG).orEmpty().toList() +
+            ownMap?.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty().toList() }.getOrDefault(emptyList())
+        val capabilities = read(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
+        if (read(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT) == CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_NIR) return null
+        if (CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT in capabilities &&
+            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE !in capabilities && ownJpeg.isEmpty()) return null
+        val parentJpeg = runCatching { fallback?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.let {
+            !it.getOutputSizes(ImageFormat.JPEG).isNullOrEmpty() || !it.getHighResolutionOutputSizes(ImageFormat.JPEG).isNullOrEmpty()
+        } == true }.getOrDefault(false)
+        if (ownJpeg.isEmpty() && !parentJpeg) return null
+        val sensor = read(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+        val focal = read(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull { it.isFinite() && it > 0 }
+        val intrinsics = read(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION)
+        val array = read(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)
+            ?: read(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+        val equivalent = cameraEquivalent(focal, sensor?.width, sensor?.height,
+            intrinsics?.getOrNull(0), intrinsics?.getOrNull(1), array?.width(), array?.height()) ?: return null
+        return CameraPath(parent, physical, equivalent, focal ?: Float.NaN).takeIf { equivalent.isFinite() && equivalent > 0 }
+    }
+
+    private fun physicalJpegSizes(path: CameraPath, fullResolution: Boolean): Set<Size>? {
+        val id = path.physical ?: return null
+        return runCatching {
+            val map = context.getSystemService(CameraManager::class.java).getCameraCharacteristics(id)
+                .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return@runCatching null
+            val sizes = map.getOutputSizes(ImageFormat.JPEG).orEmpty().toList() +
+                if (fullResolution) map.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty().toList() else emptyList()
+            sizes.toSet().takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 
     fun switchTo(equiv: Int, force: Boolean = false) {
         if (closed || captureInProgress || (!force && state.ready && state.current == equiv)) return
         val source = provider ?: return
-        val useCompatible = compatibleZoom && equiv in zoomFocals()
-        if (!force && useCompatible && active == fallbackPrimary && changeZoom(equiv)) return
+        val candidates = cameraRoutes(paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty(),
+            fallbackPrimary, equiv in zoomFocals() && equiv != mainLens, compatibleZoom)
+            .ifEmpty { if (equiv == 0 || equiv == mainLens) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else emptyList() }
         zoomRequest++
-        val candidates = if (useCompatible) listOfNotNull(fallbackPrimary) else paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty()
         if (candidates.isEmpty() && (state.ready || (equiv != mainLens && equiv != 0))) return
         attempt++
         val request = attempt
         fun tryNext(index: Int, highResolution: Boolean = true) {
             if (closed || request != attempt) return
-            val path = candidates.getOrNull(index)
+            val route = candidates.getOrNull(index)
+            val path = route?.path
+            val useCompatible = route?.logicalZoom == true
             if (path == null) {
                 if (candidates.isNotEmpty()) unavailable = unavailable + equiv
-                val previous = lastReady?.takeIf { it != equiv && it !in unavailable }
-                if (previous != null) { switchTo(previous); return }
+                val previous = (listOfNotNull(lastReady, mainLens) + paths.keys).firstOrNull { it != equiv && it !in unavailable }
+                if (previous != null) { switchTo(previous, force = true); return }
             }
             val selected = path ?: fallbackPrimary
             if (selected == null) { show(state.copy(ready = false, message = "找不到可用后置相机")); return }
             fun retry(message: String) {
+                diagnosticCatalog += "\nfailed=${selected.parent}/${selected.physical ?: "auto"} full=$highResolution zoom=$useCompatible: $message"
                 when {
                     highResolution -> tryNext(index, false)
                     path != null -> tryNext(index + 1)
@@ -302,6 +362,7 @@ class CameraPipeline(
                 }
             })
             val preview = previewBuilder.build().also { it.setSurfaceProvider(view.surfaceProvider) }
+            val supportedJpeg = physicalJpegSizes(selected, highResolution)
             val stillBuilder = ImageCapture.Builder().setJpegQuality(96)
                 .setTargetRotation(deviceRotation)
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
@@ -309,7 +370,7 @@ class CameraPipeline(
                     .setAllowedResolutionMode(if (highResolution) ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE
                         else ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
                     .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
-                    .setResolutionFilter { sizes, _ -> sizes.sortedByDescending { it.width.toLong() * it.height } }
+                    .setResolutionFilter { sizes, _ -> compatibleStillSizes(sizes, supportedJpeg, highResolution) }
                     .build())
             selected.physical?.let { Camera2Interop.Extender(stillBuilder).setPhysicalCameraId(it) }
             val still = stillBuilder.build()
@@ -334,7 +395,9 @@ class CameraPipeline(
                 updateAvailable()
                 // Reset a directly bound module to its native view. Compatibility zoom is
                 // only used for a detected module that lies inside the logical camera range.
-                changeZoom(if (path != null) equiv else mainLens, nativeOnly = !useCompatible || path == null)
+                val zoomStarted = changeZoom(if (path != null) equiv else mainLens, nativeOnly = !useCompatible || path == null,
+                    onFailure = { retry("变焦失败") })
+                if (!zoomStarted && useCompatible) { retry("变焦失败"); return@onSuccess }
                 soundRequired = CameraInfo.mustPlayShutterSound()
                 handler.postDelayed({
                     if (!closed && generation == token && !state.ready) {
@@ -345,6 +408,8 @@ class CameraPipeline(
                 retry("此设备不支持当前相机组合")
             }
         }
+        val first = candidates.firstOrNull()
+        if (!force && first?.logicalZoom == true && active == first.path && changeZoom(equiv, onFailure = { tryNext(1) })) return
         tryNext(0)
     }
 
@@ -427,7 +492,7 @@ class CameraPipeline(
                 if (look.film.isCustomCube) " / CUBE strength ${look.strength} / grain ${look.grainAmount}" else "")
             if (equivalent != null && path != null) {
                 exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, equivalent.toString())
-                if (original?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null)
+                if (original?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null && path.focal.isFinite() && path.focal > 0)
                     exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, (path.focal * 1000).toInt().toString() + "/1000")
             }
             exif.saveAttributes()

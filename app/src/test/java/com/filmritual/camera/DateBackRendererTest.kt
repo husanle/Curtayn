@@ -17,10 +17,11 @@ import org.robolectric.annotation.GraphicsMode
 class DateBackRendererTest {
     private fun stamp(style: ImprintStyle) = DateImprint(style, false,
         Instant.parse("2026-11-25T12:30:00Z"), ZoneId.of("Asia/Shanghai"))
-    private fun render(style: ImprintStyle, background: Int, rotation: Int = 0, brightness: Float = 1f): Bitmap =
+    private fun render(style: ImprintStyle, background: Int, rotation: Int = 0, brightness: Float = 1f,
+        offsetX: Float = DEFAULT_IMPRINT_OFFSET, offsetY: Float = DEFAULT_IMPRINT_OFFSET): Bitmap =
         Bitmap.createBitmap(1600, 1000, Bitmap.Config.ARGB_8888).apply {
             eraseColor(background)
-            Canvas(this).drawFilmDateImprint(stamp(style).copy(brightness = brightness), RectF(0f, 0f, 1600f, 1000f), rotation)
+            Canvas(this).drawFilmDateImprint(stamp(style).copy(brightness = brightness, offsetX = offsetX, offsetY = offsetY), RectF(0f, 0f, 1600f, 1000f), rotation)
         }
 
     @Test fun brightnessChangesExposureAcrossAllStylesAndKeepsDefaultAppearance() {
@@ -82,14 +83,38 @@ class DateBackRendererTest {
                 if (photo.getPixel(x, y) != Color.BLACK) {
                     changed++
                     when (rotation) {
-                        0 -> assertTrue(x > 1100 && y > 900)
-                        90 -> assertTrue(x < 100 && y > 650)
-                        180 -> assertTrue(x < 500 && y < 100)
-                        270 -> assertTrue(x > 1500 && y < 350)
+                        0 -> assertTrue(x > 1050 && y > 850)
+                        90 -> assertTrue(x < 150 && y > 600)
+                        180 -> assertTrue(x < 550 && y < 150)
+                        270 -> assertTrue(x > 1450 && y < 400)
                     }
                 }
             }
             assertTrue(changed > 100)
         }
+    }
+
+    @Test fun positionNudgesFollowThePhysicalFilmInEveryOrientation() {
+        fun center(bitmap: Bitmap): Pair<Double, Double> {
+            var weight = 0.0; var xSum = 0.0; var ySum = 0.0
+            for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+                val light = Color.red(bitmap.getPixel(x, y)).toDouble()
+                weight += light; xSum += x * light; ySum += y * light
+            }
+            bitmap.recycle()
+            assertTrue(weight > 0)
+            return xSum / weight to ySum / weight
+        }
+        val shifts = mapOf(0 to (-20.0 to -20.0), 90 to (20.0 to -20.0),
+            180 to (20.0 to 20.0), 270 to (-20.0 to 20.0))
+        for ((rotation, shift) in shifts) {
+            val old = center(render(ImprintStyle.SOFT_DOT, Color.BLACK, rotation, offsetX = 0f, offsetY = 0f))
+            val moved = center(render(ImprintStyle.SOFT_DOT, Color.BLACK, rotation))
+            assertEquals(shift.first, moved.first - old.first, .5)
+            assertEquals(shift.second, moved.second - old.second, .5)
+        }
+        assertEquals(DEFAULT_IMPRINT_OFFSET, normalizedImprintOffset(Float.NaN), 0f)
+        assertEquals(.1f, normalizedImprintOffset(1f), 0f)
+        assertEquals(-.1f, normalizedImprintOffset(-1f), 0f)
     }
 }
