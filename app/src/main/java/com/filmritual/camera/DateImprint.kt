@@ -12,9 +12,11 @@ enum class ImprintStyle(val title: String) {
 }
 
 internal fun normalizedImprintBrightness(value: Float): Float = if (value.isFinite()) value.coerceIn(0f, 2f) else 1f
+internal const val DEFAULT_IMPRINT_OFFSET = -.02f
+internal fun normalizedImprintOffset(value: Float): Float = if (value.isFinite()) value.coerceIn(-.1f, .1f) else DEFAULT_IMPRINT_OFFSET
 
 data class DateImprint(val style: ImprintStyle, val withTime: Boolean, val instant: Instant, val zone: ZoneId,
-    val brightness: Float = 1f) {
+    val brightness: Float = 1f, val offsetX: Float = DEFAULT_IMPRINT_OFFSET, val offsetY: Float = DEFAULT_IMPRINT_OFFSET) {
     val text: String get() {
         val pattern = when (style) {
             ImprintStyle.NIKON -> "''yy MM dd"

@@ -140,14 +140,24 @@ data class Roll(val film: Film, val frames: Int = 0, val phase: Phase = Phase.NE
 data class CameraPath(val parent: String, val physical: String?, val equivalent: Double, val focal: Float)
 
 fun lensPaths(paths: List<CameraPath>): Map<Int, List<CameraPath>> {
+    fun sameHardware(left: CameraPath, right: CameraPath): Boolean {
+        val sameId = (left.physical ?: left.parent) == (right.physical ?: right.parent)
+        val similarView = kotlin.math.abs(left.equivalent - right.equivalent) <= maxOf(2.0, left.equivalent * .15)
+        val similarFocal = !left.focal.isFinite() || !right.focal.isFinite() ||
+            kotlin.math.abs(left.focal - right.focal) <= maxOf(.1f, left.focal * .05f)
+        return sameId && similarView && similarFocal
+    }
     val groups = mutableListOf<MutableList<CameraPath>>()
     for (path in paths.filter { it.equivalent.isFinite() && it.equivalent > 0 }.sortedBy { it.equivalent }) {
-        val last = groups.lastOrNull()
+        val last = groups.lastOrNull { group -> group.any { existing ->
+            sameHardware(existing, path)
+        } } ?: groups.lastOrNull()
         if (last != null && last.any { existing ->
+            val sameHardware = sameHardware(existing, path)
             val sameReading = existing.equivalent.roundToInt() == path.equivalent.roundToInt()
             val sameParent = existing.parent == path.parent && (existing.physical == null) != (path.physical == null)
             val close = path.equivalent - existing.equivalent <= maxOf(1.0, existing.equivalent * .075)
-            sameReading || (sameParent && close)
+            sameHardware || sameReading || (sameParent && close)
         }) {
             last.add(path)
         } else {

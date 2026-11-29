@@ -29,13 +29,14 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
+import java.util.Locale
 
 @Composable
 internal fun ImprintPreview(app: MainActivity, modifier: Modifier, displayScale: Float = 1f, followCamera: Boolean = true) {
     val now by produceState(Instant.now()) {
         while (true) { value = Instant.now(); delay(1000) }
     }
-    val stamp = DateImprint(app.imprintStyle, app.imprintTime, now, ZoneId.systemDefault(), app.imprintBrightness)
+    val stamp = DateImprint(app.imprintStyle, app.imprintTime, now, ZoneId.systemDefault(), app.imprintBrightness, app.imprintOffsetX, app.imprintOffsetY)
     Canvas(modifier) {
         drawIntoCanvas { canvas ->
             canvas.nativeCanvas.drawFilmDateImprint(stamp, android.graphics.RectF(0f, 0f, size.width, size.height),
@@ -57,10 +58,23 @@ internal fun ImprintSettings(app: MainActivity) {
         Slider(value = app.imprintBrightness, onValueChange = app::chooseImprintBrightness, valueRange = 0f..2f,
             modifier = Modifier.fillMaxWidth().testTag("imprint-brightness").semantics { contentDescription = app.text("时间戳亮度") })
         ImprintPreview(app, Modifier.fillMaxWidth().height(78.dp).clip(shape).background(Color(0xff353128)), displayScale = 9f, followCamera = false)
+        ImprintPositionSlider(app, "水平位置", app.imprintOffsetX, "左", "右", "imprint-offset-x", app::chooseImprintOffsetX)
+        ImprintPositionSlider(app, "垂直位置", app.imprintOffsetY, "上", "下", "imprint-offset-y", app::chooseImprintOffsetY)
+        TextButton(app::resetImprintPosition) { FilmText("恢复默认位置") }
     }
     FilmText("晕染点阵日期戳，固定在胶片横幅右下；竖拍随画面旋转。", color = muted, fontSize = 12.sp)
     FilmText("样式为独立绘制的参考设计，与相机品牌无关联。", color = muted, fontSize = 11.sp,
         modifier = Modifier.padding(bottom = 10.dp))
+}
+
+@Composable
+private fun ImprintPositionSlider(app: MainActivity, title: String, value: Float, negative: String, positive: String,
+    tag: String, changed: (Float) -> Unit) {
+    val direction = if (value < 0) negative else positive
+    FilmText(app.text(title) + " · " + app.text(direction) + " " + String.format(Locale.US, "%.1f%%", kotlin.math.abs(value) * 100),
+        color = paper, fontSize = 13.sp)
+    Slider(value = value, onValueChange = changed, valueRange = -.1f.. .1f,
+        modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = app.text(title) })
 }
 
 @Composable
@@ -114,7 +128,10 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
                 FilmText("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", color = paper, fontSize = 12.sp,
                     modifier = Modifier.padding(top = 10.dp))
                 FilmText(app.camera.diagnostics.ifBlank { "尚未连接相机" }, fontFamily = mono, color = muted, fontSize = 10.sp)
-                TextButton(app::copyDiagnostics) { FilmText("复制诊断") }
+                Row {
+                    TextButton(app::rescanLenses) { FilmText("重新检测镜头") }
+                    TextButton(app::copyDiagnostics) { FilmText("复制诊断") }
+                }
             }
             TextButton(dismiss, Modifier.align(Alignment.End)) { FilmText("完成") }
         }

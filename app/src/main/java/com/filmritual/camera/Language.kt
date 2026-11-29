@@ -95,7 +95,7 @@ private val translations = mapOf(
     "隐私" to "Privacy", "照片、滤镜、颗粒与时间戳均在本机处理。无需账号，无广告、无统计，不申请定位权限。" to "Photos, filters, grain and imprints are processed on device. No account, ads, analytics or location permission.",
     "开源与素材" to "Open source and credits", "原创代码采用 MIT 许可。胶卷 LUT、图片和声音依各自许可使用，完整署名随应用附带。" to "Original code: MIT. Film LUTs, images and sounds retain their own licenses. Full credits are bundled with this app.",
     "项目主页" to "Project", "反馈问题" to "Report issue", "查看素材署名" to "View asset credits",
-    "镜头诊断" to "Lens diagnostics", "复制诊断" to "Copy diagnostics", "诊断已复制" to "Diagnostics copied",
+    "镜头诊断" to "Lens diagnostics", "复制诊断" to "Copy diagnostics", "诊断已复制" to "Diagnostics copied", "重新检测镜头" to "Rescan lenses",
     "尚未连接相机" to "Camera not connected", "系统未开放的镜头无法强制调用。诊断可用于排查小米等多摄机型。" to "Lenses hidden by the system cannot be forced open. Diagnostics help investigate multi-camera devices.",
     "镜头切换失败，已返回可用镜头" to "Lens unavailable; returned to a working lens",
     "兼容镜头切换" to "Compatible lens switching", "直接切换无效时开启，列表仍只显示手机实际开放的镜头。" to "Enable if direct switching fails. The list still contains only cameras exposed by the phone.",

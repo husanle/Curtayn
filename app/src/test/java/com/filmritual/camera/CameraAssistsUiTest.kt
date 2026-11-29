@@ -35,6 +35,8 @@ class CameraAssistsUiTest {
         compose.runOnIdle {
             app.chooseLanguage(LanguageChoice.CHINESE)
             assertEquals(1f, app.imprintBrightness, 0f)
+            assertEquals(-.02f, app.imprintOffsetX, 0f)
+            assertEquals(-.02f, app.imprintOffsetY, 0f)
             app.chooseImprint(ImprintStyle.SOFT_DOT)
             app.setContent { MaterialTheme { Column(Modifier.fillMaxSize().background(ink).verticalScroll(rememberScrollState())) {
                 ImprintSettings(app)
@@ -47,10 +49,27 @@ class CameraAssistsUiTest {
         compose.onNodeWithTag("imprint-brightness")
             .performSemanticsAction(SemanticsActions.SetProgress) { it(1.6f) }
         compose.onNodeWithText("时间戳亮度 160%").assertIsDisplayed()
+        compose.onNodeWithTag("imprint-offset-x").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(-.035f) }
+        compose.onNodeWithTag("imprint-offset-y").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(.01f) }
+        compose.onNodeWithText("恢复默认位置").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(DEFAULT_IMPRINT_OFFSET, app.imprintOffsetX, 0f)
+            assertEquals(DEFAULT_IMPRINT_OFFSET, app.imprintOffsetY, 0f)
+        }
+        compose.onNodeWithTag("imprint-offset-x").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(-.035f) }
+        compose.onNodeWithTag("imprint-offset-y").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(.01f) }
         screenshot("date-brightness")
         compose.activityRule.scenario.recreate()
         compose.waitUntil(timeoutMillis = 30000) { shadowOf(Looper.getMainLooper()).idle(); compose.activity.libraryReady }
-        compose.runOnIdle { assertEquals(1.6f, compose.activity.imprintBrightness, .001f) }
+        compose.runOnIdle {
+            assertEquals(1.6f, compose.activity.imprintBrightness, .001f)
+            assertEquals(-.035f, compose.activity.imprintOffsetX, .0001f)
+            assertEquals(.01f, compose.activity.imprintOffsetY, .0001f)
+        }
         assertEquals("Date imprint brightness", translate("时间戳亮度", UiLanguage.EN))
     }
 

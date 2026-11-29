@@ -47,8 +47,15 @@ internal object DateBackRenderer {
         val cap = minOf(shortSide * face.height * SIZE_SCALE * displayScale, (bounds.width() - margin * 2) * CELL / raster.advance)
         if (cap <= 0) return
         val scale = cap / CELL
-        val x = bounds.right - margin - raster.advance * scale
-        val y = bounds.bottom - margin - cap
+        // Keep all blurred layers within the photo when a date is nudged toward an edge.
+        val leftExtent = raster.layers.minOf { it.dx - PADDING } * scale
+        val rightExtent = raster.layers.maxOf { it.dx - PADDING + it.bitmap.width } * scale
+        val topExtent = raster.layers.minOf { it.dy - PADDING } * scale
+        val bottomExtent = raster.layers.maxOf { it.dy - PADDING + it.bitmap.height } * scale
+        val x = (bounds.right - margin - raster.advance * scale + shortSide * normalizedImprintOffset(stamp.offsetX))
+            .coerceIn(bounds.left - leftExtent, maxOf(bounds.left - leftExtent, bounds.right - rightExtent))
+        val y = (bounds.bottom - margin - cap + shortSide * normalizedImprintOffset(stamp.offsetY))
+            .coerceIn(bounds.top - topExtent, maxOf(bounds.top - topExtent, bounds.bottom - bottomExtent))
         val saved = canvas.save()
         try {
             canvas.clipRect(bounds)
