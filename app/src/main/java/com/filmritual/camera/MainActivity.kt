@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
         imprintOffsetY = normalizedImprintOffset(preferences.getFloat("imprintOffsetY", DEFAULT_IMPRINT_OFFSET))
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
-        compatibleZoom = preferences.getBoolean("compatibleZoom", android.os.Build.MANUFACTURER.equals("Xiaomi", true))
+        compatibleZoom = preferences.getBoolean("compatibleZoom", packageName != "org.codeaurora.snapcam" && android.os.Build.MANUFACTURER.equals("Xiaomi", true))
         haptics = preferences.getBoolean("haptics", true)
         hapticStrength = preferences.getFloat("hapticStrength", .84f).coerceIn(.35f, 1f)
         filmEdges = preferences.getBoolean("filmEdges", false)
@@ -254,6 +254,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         permitted = hasCamera()
         connect()
+        pipeline?.onForeground()
         if (motionEnabled) motion.start()
         if (horizonEnabled) horizonSensor.start()
     }
@@ -329,6 +330,8 @@ class MainActivity : ComponentActivity() {
         preferences.edit().putBoolean("compatibleZoom", value).apply()
         pipeline?.setCompatibleZoom(value)
     }
+
+    fun returnToPrimary() { if (roll.phase != Phase.CAPTURING && !deleteCubeBusy && !importingCubes) pipeline?.returnToPrimary() }
 
     fun rescanLenses() {
         if (roll.phase == Phase.CAPTURING || importingCubes || deleteCubeBusy) return
@@ -561,11 +564,18 @@ class MainActivity : ComponentActivity() {
     }
     fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     fun copyDiagnostics() {
-        val report = "Curtayn " + packageManager.getPackageInfo(packageName, 0).versionName + "\n" +
-            android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + "\nAndroid " + android.os.Build.VERSION.RELEASE +
-            " / " + android.os.Build.DISPLAY + "\n" + camera.diagnostics
+        val report = cameraFullReport(this, camera, compatibleZoom)
         getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Curtayn camera diagnostics", report))
         Toast.makeText(this, text("诊断已复制"), Toast.LENGTH_SHORT).show()
+    }
+    fun copyLensResult() {
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(
+            "Curtayn lens result", cameraShortReport(camera, packageName)))
+        Toast.makeText(this, text("检测结果已复制"), Toast.LENGTH_SHORT).show()
+    }
+    fun shareLensReport() {
+        runCatching { startActivity(Intent.createChooser(cameraReportShareIntent(cameraFullReport(this, camera, compatibleZoom)), text("分享镜头报告"))) }
+            .onFailure { Toast.makeText(this, text("无法分享，请复制诊断"), Toast.LENGTH_SHORT).show() }
     }
     private fun storeRoll() {
         preferences.edit().putString("film", roll.film.key).putInt("frames", roll.frames).putInt("grainIso", filmIso)

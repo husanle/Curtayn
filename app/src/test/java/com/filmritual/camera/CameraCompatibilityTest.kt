@@ -35,11 +35,11 @@ class CameraCompatibilityTest {
         val normal = Size(4000, 3000)
         val small = Size(1920, 1440)
         val offered = listOf(huge, normal, small)
-        assertEquals(offered, compatibleStillSizes(offered, null, true))
-        assertEquals(listOf(normal, small), compatibleStillSizes(offered, null, false))
-        assertEquals(listOf(small), compatibleStillSizes(offered, setOf(small), true))
-        assertTrue(compatibleStillSizes(offered, emptySet(), false).isEmpty())
-        assertEquals(listOf(huge), compatibleStillSizes(listOf(huge), null, false))
+        assertEquals(offered, compatibleStillSizes(offered, null, LensCaptureProfile.FULL))
+        assertEquals(listOf(normal, small), compatibleStillSizes(offered, null, LensCaptureProfile.COMPATIBLE))
+        assertEquals(listOf(small), compatibleStillSizes(offered, setOf(small), LensCaptureProfile.FULL))
+        assertTrue(compatibleStillSizes(offered, emptySet(), LensCaptureProfile.COMPATIBLE).isEmpty())
+        assertTrue(compatibleStillSizes(listOf(huge), null, LensCaptureProfile.COMPATIBLE).isEmpty())
     }
 
     @Test fun physicalOnlyIdsStaySelectableAndRealHardwareAliasesDoNotDuplicate() {

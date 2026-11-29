@@ -83,6 +83,9 @@ fun CameraScreen(app: MainActivity) {
                     Spacer(Modifier.width(5.dp))
                     Control("设置", { settings = true }, selected = settings)
                 }
+                if (app.packageName == "org.codeaurora.snapcam") CameraProbePanel(app.camera, app.permitted,
+                    app.roll.phase == Phase.CAPTURING || app.importingCubes || app.deleteCubeBusy,
+                    app::chooseLens, app::returnToPrimary, app::rescanLenses, app::copyLensResult, app::shareLensReport)
                 Viewfinder(app, textures, Modifier.weight(1f))
                 if (app.picker != null) FilmDeck(app) { original = it } else {
                     ShootingDeck(app, textures)
@@ -136,10 +139,11 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) { Badge("请稳住手机", signal) }
                     }
                     if (flash) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = .78f)))
-                    if (!app.permitted || !app.camera.ready) Column(Modifier.align(Alignment.Center)
-                        .background(ink.copy(alpha = .9f), shape).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        FilmText(if (app.permitted) app.camera.message ?: "准备取景…" else "相机权限未开启", color = paper, fontSize = 13.sp)
-                        if (!app.permitted) TextButton(onClick = app::permission) { FilmText("允许使用相机") }
+                    CameraRecoveryOverlay(app.camera, app.permitted, app.roll.phase == Phase.CAPTURING || app.importingCubes || app.deleteCubeBusy, app::permission,
+                        app::returnToPrimary, app::rescanLenses, Modifier.align(Alignment.Center))
+                    app.camera.lensNotice?.let { message ->
+                        FilmText(message, Modifier.align(Alignment.Center).background(ink.copy(alpha = .88f), shape).padding(10.dp),
+                            color = paper, fontSize = 12.sp)
                     }
                 }
             }

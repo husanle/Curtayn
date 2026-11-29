@@ -12,6 +12,9 @@ import android.hardware.camera2.TotalCaptureResult
 import android.media.MediaActionSound
 import android.net.Uri
 import android.os.Handler
+import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.TimeoutException
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Size
@@ -92,20 +95,35 @@ class CameraPipeline(
         if (!closed && state.meteringEv != ev) show(state.copy(meteringEv = ev))
     })
     @Volatile private var frameGeneration = -1
+    @Volatile private var frameGoal = Long.MAX_VALUE
+    private val frameNoticePending = AtomicBoolean(false)
+    private val heartbeat = PreviewHeartbeat()
+    private var zoomWait: CameraOperationGuard<Void>? = null
+    private var switchTimeout: Runnable? = null
+    private var sessionFailure: ((String) -> Unit)? = null
+    private var recoveryNotice: String? = null
+    private val previewWatchdog = PreviewWatchdog(handler, SystemClock::elapsedRealtime,
+        { !closed && state.ready && !captureInProgress && foreground() && view.isAttachedToWindow && view.isShown },
+        { heartbeat.snapshot().lastAt }, { previewStopped() })
     private var soundRequired = false
     private val mandatorySound = MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
     private val renderer = LutRenderer(cubeFor, { token, error -> main.execute {
-        if (!closed && generation == token) show(state.copy(ready = false, message = error.message ?: "实时着色失败"))
+        if (!closed && generation == token) sessionFailure?.invoke(error.message ?: "实时着色失败")
     } }) { token ->
-        if (token == frameGeneration) {
-            frameGeneration = -1
+        val serial = heartbeat.frame(token, SystemClock.elapsedRealtime())
+        if (serial != null && token == frameGeneration && serial >= frameGoal && frameNoticePending.compareAndSet(false, true)) {
             main.execute {
-                if (!closed && generation == token && capture != null) {
+                frameNoticePending.set(false)
+                if (!closed && generation == token && capture != null && !zoomPending && heartbeat.snapshot().frames >= frameGoal) {
+                    frameGoal = Long.MAX_VALUE
                     previewReady = true
-                    if (!zoomPending) {
-                        if (state.current != null) lastReady = state.current
-                        show(state.copy(ready = true, message = null))
-                    }
+                    state.current?.let { lastReady = it }
+                    switchTimeout?.let(handler::removeCallbacks); switchTimeout = null
+                    previewWatchdog.resume()
+                    show(state.copy(ready = true, switching = false, message = null, lensNotice = recoveryNotice))
+                    if (recoveryNotice != null) handler.postDelayed({
+                        if (!closed && generation == token) { recoveryNotice = null; show(state.copy(lensNotice = null)) }
+                    }, 4500)
                 }
             }
         }
@@ -113,6 +131,42 @@ class CameraPipeline(
         onLuminance = { token, grid -> main.execute {
             if (!closed && generation == token && !captureInProgress && !zoomPending) metering.onLuminance(grid)
         } }
+    }
+
+    private fun recordLensEvent(event: String) {
+        diagnosticCatalog = (diagnosticCatalog + "\n" + event).takeLast(12000)
+        show(state.copy(diagnostics = (state.diagnostics + "\n" + event).takeLast(16000)))
+    }
+
+    private fun foreground() = lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+
+    fun onForeground() {
+        previewWatchdog.resume()
+        if (!closed && provider != null && !captureInProgress && !state.ready) returnToPrimary()
+    }
+
+    fun returnToPrimary() { recoverPrimary("镜头切换已取消，已返回主摄", null) }
+
+    private fun recoverPrimary(message: String, failed: Int?) {
+        if (closed || captureInProgress) return
+        val primary = mainLens ?: lastReady
+        if (primary == null) { show(state.copy(ready = false, switching = false, message = "相机未恢复，请重新检测镜头")); return }
+        if (failed != null && failed != primary) unavailable = unavailable + failed
+        recoveryNotice = message
+        switchTo(primary, force = true, recovering = true)
+    }
+
+    private fun previewStopped() {
+        recordLensEvent("preview stalled generation=$generation current=${state.current}")
+        previewReady = false
+        if (state.current != mainLens) recoverPrimary("该镜头停止出帧，已返回主摄", state.current)
+        else show(state.copy(ready = false, switching = false, message = "预览停止，请重新连接相机"))
+    }
+
+    private fun awaitPreview(equivalent: Int?) {
+        previewReady = false
+        frameGoal = heartbeat.snapshot().frames + 3
+        show(state.copy(ready = false, current = equivalent?.takeIf { it > 0 }, switching = true, message = "等待镜头稳定…"))
     }
 
     fun setFilm(film: FilmRender) { renderer.film = film }
@@ -139,31 +193,45 @@ class CameraPipeline(
         show(state.copy(available = native, lensLabels = nativeLensLabels(native, mainLens)))
     }
 
-    private fun changeZoom(equivalent: Int?, nativeOnly: Boolean = false, onFailure: (() -> Unit)? = null): Boolean {
+    private fun changeZoom(equivalent: Int?, nativeOnly: Boolean = false, onFailure: ((String) -> Unit)? = null): Boolean {
         val session = camera ?: return false
-        val range = session.cameraInfo.zoomState.value ?: return false
+        val range = session.cameraInfo.zoomState.value
+        zoomWait?.cancel(); zoomWait = null
+        val request = ++zoomRequest
+        previewReady = false
+        frameGoal = Long.MAX_VALUE
+        if (nativeOnly && (range == null || kotlin.math.abs(range.zoomRatio - 1f) < .001f)) {
+            // CameraX resets zoom on an inactive camera. Do not wait for a redundant
+            // native 1x request that some physical modules never acknowledge.
+            zoomPending = false
+            awaitPreview(equivalent)
+            return true
+        }
+        if (range == null) return false
         val ratio = if (nativeOnly) 1f else {
             val base = fallbackPrimary?.equivalent?.takeIf { it.isFinite() && it > 0 } ?: return false
             if (equivalent == null || equivalent !in compatibleFocals(base, range.minZoomRatio, range.maxZoomRatio, paths.keys)) return false
             (equivalent / base).toFloat().coerceIn(range.minZoomRatio, range.maxZoomRatio)
         }
-        val request = ++zoomRequest
-        val previous = state.current
         zoomPending = true
-        show(state.copy(ready = false, message = "正在打开镜头…"))
-        val future = runCatching { session.cameraControl.setZoomRatio(ratio) }.getOrElse {
+        show(state.copy(ready = false, switching = true, message = "正在打开镜头…"))
+        fun failed(message: String) {
             zoomPending = false
-            if (onFailure != null) onFailure() else show(state.copy(ready = previewReady, current = previous, message = "变焦失败"))
-            return true
+            recordLensEvent("zoom failed request=$request target=$equivalent: $message")
+            if (onFailure != null) onFailure(message) else recoverPrimary("该镜头未响应，已返回主摄", equivalent)
         }
-        future.addListener({
-            if (closed || request != zoomRequest || session != camera) return@addListener
-            zoomPending = false
-            if (runCatching { future.get() }.isSuccess) {
-                if (previewReady) lastReady = equivalent
-                show(state.copy(ready = previewReady, current = equivalent, message = null))
-            } else if (onFailure != null) onFailure() else show(state.copy(ready = previewReady, current = previous, message = "变焦失败"))
-        }, main)
+        val future = runCatching { session.cameraControl.setZoomRatio(ratio) }.getOrElse {
+            failed("变焦失败"); return true
+        }
+        val wait = CameraOperationGuard<Void>(handler, main, 1800,
+            { !closed && request == zoomRequest && session == camera }, { result ->
+                zoomWait = null
+                zoomPending = false
+                if (result.isSuccess) awaitPreview(equivalent)
+                else failed(if (result.exceptionOrNull() is TimeoutException) "变焦等待超时" else "变焦失败")
+            })
+        zoomWait = wait
+        wait.watch(future)
         return true
     }
 
@@ -176,6 +244,7 @@ class CameraPipeline(
     fun start() {
         if (starting || closed || view.viewPort == null) return
         starting = true
+        previewWatchdog.start()
         deviceRotation = view.display?.rotation ?: android.view.Surface.ROTATION_0
         if (orientationListener.canDetectOrientation()) orientationListener.enable()
         val task = ProcessCameraProvider.getInstance(context)
@@ -207,6 +276,11 @@ class CameraPipeline(
         val report = mutableListOf("facing=back", "CameraX=${logical.keys.joinToString()}")
         val visibleIds = runCatching { manager.cameraIdList.toSet() }.getOrDefault(emptySet())
         report += "Camera2=${visibleIds.joinToString()}"
+        val rearIds = visibleIds.filter { id -> runCatching {
+            manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraSelector.LENS_FACING_BACK
+        }.getOrDefault(false) }.toSet()
+        val physicalSeen = mutableSetOf<String>()
+
         // Camera2 IDs excluded by CameraX are reported instead of silently disappearing.
         for (id in visibleIds - logical.keys) {
             runCatching {
@@ -229,6 +303,7 @@ class CameraPipeline(
                 }.getOrDefault(emptyMap())
                 val physicalIds =
                     runCatching { metadata?.physicalCameraIds.orEmpty() }.getOrDefault(emptySet()) + physicalInfos.keys
+                physicalSeen += physicalIds
                 for (physical in physicalIds) {
                     val info = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull()
                     val found = toPath(info, parent, physical, metadata, physicalInfos[physical])
@@ -242,7 +317,8 @@ class CameraPipeline(
         }
         report += candidates.map { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
         diagnosticCatalog = report.joinToString("\n")
-        show(state.copy(diagnostics = diagnosticCatalog))
+        show(state.copy(diagnostics = diagnosticCatalog,
+            visibility = CameraVisibility(true, visibleIds, rearIds, physicalSeen, mainLens)))
         updateAvailable()
     }
 
@@ -282,53 +358,69 @@ class CameraPipeline(
         }.getOrNull()
     }
 
-    fun switchTo(equiv: Int, force: Boolean = false) {
+    fun switchTo(equiv: Int, force: Boolean = false, recovering: Boolean = false) {
         if (closed || captureInProgress || (!force && state.ready && state.current == equiv)) return
         val source = provider ?: return
-        val candidates = cameraRoutes(paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty(),
-            fallbackPrimary, equiv in zoomFocals() && equiv != mainLens, compatibleZoom)
+        val candidates = (if (recovering) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else
+            cameraRoutes(paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty(),
+                fallbackPrimary, equiv in zoomFocals() && equiv != mainLens, compatibleZoom))
             .ifEmpty { if (equiv == 0 || equiv == mainLens) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else emptyList() }
+            .take(3)
+        if (candidates.isEmpty()) return
+        zoomWait?.cancel(); zoomWait = null
+        switchTimeout?.let(handler::removeCallbacks)
         zoomRequest++
-        if (candidates.isEmpty() && (state.ready || (equiv != mainLens && equiv != 0))) return
-        attempt++
-        val request = attempt
-        fun tryNext(index: Int, highResolution: Boolean = true) {
+        val request = ++attempt
+        val auxiliary = mainLens != null && equiv != mainLens
+        val initialProfile = initialLensProfile(auxiliary, recovering)
+        val expiresAt = SystemClock.elapsedRealtime() + if (auxiliary) 6500L else 9000L
+        if (!recovering) recoveryNotice = null
+        fun failed(message: String) {
             if (closed || request != attempt) return
-            val route = candidates.getOrNull(index)
-            val path = route?.path
-            val useCompatible = route?.logicalZoom == true
-            if (path == null) {
-                if (candidates.isNotEmpty()) unavailable = unavailable + equiv
-                val previous = (listOfNotNull(lastReady, mainLens) + paths.keys).firstOrNull { it != equiv && it !in unavailable }
-                if (previous != null) { switchTo(previous, force = true); return }
+            zoomWait?.cancel(); zoomWait = null; zoomPending = false
+            switchTimeout?.let(handler::removeCallbacks); switchTimeout = null
+            if (!foreground()) {
+                show(state.copy(ready = false, switching = false, message = "返回相机后重新连接")); return
             }
-            val selected = path ?: fallbackPrimary
-            if (selected == null) { show(state.copy(ready = false, message = "找不到可用后置相机")); return }
-            fun retry(message: String) {
-                diagnosticCatalog += "\nfailed=${selected.parent}/${selected.physical ?: "auto"} full=$highResolution zoom=$useCompatible: $message"
-                when {
-                    highResolution -> tryNext(index, false)
-                    path != null -> tryNext(index + 1)
-                    else -> show(state.copy(message = message))
-                }
+            recordLensEvent("switch failed target=$equiv: $message")
+            if (auxiliary) recoverPrimary("该镜头未响应，已返回主摄", equiv)
+            else { previewReady = false; show(state.copy(ready = false, switching = false, message = "相机未恢复，请重新连接相机")) }
+        }
+        switchTimeout = Runnable { if (!closed && request == attempt && !state.ready) failed("镜头切换超时") }
+            .also { handler.postDelayed(it, expiresAt - SystemClock.elapsedRealtime()) }
+        fun tryNext(index: Int, profile: LensCaptureProfile = initialProfile) {
+            if (closed || request != attempt) return
+            if (SystemClock.elapsedRealtime() >= expiresAt) { failed("镜头切换超时"); return }
+            val route = candidates.getOrNull(index) ?: run { failed("已尝试可用连接方式"); return }
+            val selected = route.path
+            val useCompatible = route.logicalZoom
+            fun retry(message: String, skipProfile: Boolean = false) {
+                if (closed || request != attempt) return
+                if (!foreground()) { failed(message); return }
+                recordLensEvent("failed=${selected.parent}/${selected.physical ?: "auto"} profile=$profile zoom=$useCompatible: $message")
+                val reduced = if (skipProfile) null else profile.reduced()
+                if (reduced != null) tryNext(index, reduced) else tryNext(index + 1)
             }
-            frameGeneration = -1
-            previewReady = false
-            zoomPending = false
-            camera = null
-            metering.bind(null)
-            capture = null
-            active = null
+            zoomWait?.cancel(); zoomWait = null
+            previewReady = false; zoomPending = false
+            frameGeneration = -1; frameGoal = Long.MAX_VALUE
+            camera = null; metering.bind(null); capture = null; active = null
             val token = ++generation
-            show(state.copy(ready = false, current = path?.let { equiv }, available = state.available - unavailable,
-                exposure = Exposure.UNKNOWN, stillSize = null, metering = MeteringStatus.WAITING, message = "正在打开镜头…"))
+            heartbeat.begin(token, SystemClock.elapsedRealtime())
+            frameNoticePending.set(false)
+            sessionFailure = { if (generation == token) retry(it) }
+            show(state.copy(ready = false, switching = true, current = equiv.takeIf { it > 0 },
+                available = state.available - unavailable, exposure = Exposure.UNKNOWN, stillSize = null,
+                metering = MeteringStatus.WAITING, lensNotice = null, message = "正在打开镜头…"))
             val selector = CameraSelector.Builder().addCameraFilter { infos -> infos.filter { Camera2CameraInfo.from(it).cameraId == selected.parent } }
                 .apply { selected.physical?.let { setPhysicalCameraId(it) } }.build()
-            val previewBuilder = Preview.Builder().setResolutionSelector(
-                ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                    .build()
-            )
+            val previewSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            if (profile != LensCaptureProfile.FULL) previewSelector
+                .setAllowedResolutionMode(ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
+                .setResolutionStrategy(ResolutionStrategy(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                .setResolutionFilter { sizes, _ -> sizes.filter { it.width.toLong() * it.height <= 2_100_000L } }
+            val previewBuilder = Preview.Builder().setResolutionSelector(previewSelector.build())
             selected.physical?.let { Camera2Interop.Extender(previewBuilder).setPhysicalCameraId(it) }
             Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureCompleted(session: CameraCaptureSession, captureRequest: android.hardware.camera2.CaptureRequest, result: TotalCaptureResult) {
@@ -355,23 +447,21 @@ class CameraPipeline(
                                 result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION))
                             if (android.os.SystemClock.elapsedRealtime() - diagnosticAt > 1200) {
                                 diagnosticAt = android.os.SystemClock.elapsedRealtime()
-                                show(state.copy(diagnostics = "mode=${if (useCompatible && path != null) "logical zoom" else "physical"}\nrequested=${selected.parent}/${selected.physical ?: "auto"}\nactivePhysical=${physicalId ?: "not reported"}\nphysicalResults=${physicalResults.keys.joinToString().ifBlank { "not reported" }}\nfocal=${focal ?: "not reported"}mm zoom=${actualZoom ?: 1f}\nexposureNs=$exposureNs sensorIso=$sensorIso stillRotation=$deviceRotation\n" + metering.diagnostics + diagnosticCatalog))
+                                show(state.copy(diagnostics = "mode=${if (useCompatible) "logical zoom" else "physical"}\nrequested=${selected.parent}/${selected.physical ?: "auto"}\nactivePhysical=${physicalId ?: "not reported"}\nphysicalResults=${physicalResults.keys.joinToString().ifBlank { "not reported" }}\nfocal=${focal ?: "not reported"}mm zoom=${actualZoom ?: 1f}\nexposureNs=$exposureNs sensorIso=$sensorIso stillRotation=$deviceRotation profile=$profile\n" + metering.diagnostics + diagnosticCatalog))
                             }
                         }
                     }
                 }
             })
             val preview = previewBuilder.build().also { it.setSurfaceProvider(view.surfaceProvider) }
-            val supportedJpeg = physicalJpegSizes(selected, highResolution)
-            val stillBuilder = ImageCapture.Builder().setJpegQuality(96)
-                .setTargetRotation(deviceRotation)
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            val supportedJpeg = physicalJpegSizes(selected, profile.highResolution)
+            val stillBuilder = ImageCapture.Builder().setJpegQuality(96).setTargetRotation(deviceRotation)
+                .setCaptureMode(if (profile == LensCaptureProfile.FULL) ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY else ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setResolutionSelector(ResolutionSelector.Builder()
-                    .setAllowedResolutionMode(if (highResolution) ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE
+                    .setAllowedResolutionMode(if (profile.highResolution) ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE
                         else ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
                     .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
-                    .setResolutionFilter { sizes, _ -> compatibleStillSizes(sizes, supportedJpeg, highResolution) }
-                    .build())
+                    .setResolutionFilter { sizes, _ -> compatibleStillSizes(sizes, supportedJpeg, profile) }.build())
             selected.physical?.let { Camera2Interop.Extender(stillBuilder).setPhysicalCameraId(it) }
             val still = stillBuilder.build()
             val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(still).addEffect(renderer.effect(token)).build()
@@ -380,36 +470,27 @@ class CameraPipeline(
                 source.unbindAll()
                 source.bindToLifecycle(lifecycle, selector, group)
             }.onSuccess {
+                if (closed || request != attempt || generation != token) return@onSuccess
                 camera = it
-                val physicalLimit = selected.physical?.let { id ->
-                    runCatching {
-                        context.getSystemService(CameraManager::class.java).getCameraCharacteristics(id)
-                            .get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE)
-                    }.getOrNull()
-                }
-                metering.bind(it, physicalLimit)
-                active = path
-                capture = still
+                val physicalLimit = selected.physical?.let { id -> runCatching {
+                    context.getSystemService(CameraManager::class.java).getCameraCharacteristics(id).get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE)
+                }.getOrNull() }
+                metering.bind(it, physicalLimit); active = selected; capture = still
                 show(state.copy(stillSize = still.resolutionInfo?.resolution,
                     photoRotation = it.cameraInfo.getSensorRotationDegrees(view.display?.rotation ?: android.view.Surface.ROTATION_0)))
                 updateAvailable()
-                // Reset a directly bound module to its native view. Compatibility zoom is
-                // only used for a detected module that lies inside the logical camera range.
-                val zoomStarted = changeZoom(if (path != null) equiv else mainLens, nativeOnly = !useCompatible || path == null,
-                    onFailure = { retry("变焦失败") })
-                if (!zoomStarted && useCompatible) { retry("变焦失败"); return@onSuccess }
+                val zoomStarted = changeZoom(equiv, nativeOnly = !useCompatible,
+                    onFailure = { reason -> retry(reason, skipProfile = true) })
+                if (!zoomStarted) { retry("变焦不可用", skipProfile = true); return@onSuccess }
                 soundRequired = CameraInfo.mustPlayShutterSound()
                 handler.postDelayed({
-                    if (!closed && generation == token && !state.ready) {
-                        retry("相机未输出画面，请重新打开应用")
-                    }
-                }, 4500L)
-            }.onFailure {
-                retry("此设备不支持当前相机组合")
-            }
+                    if (!closed && request == attempt && generation == token && !previewReady) retry("镜头没有持续输出画面")
+                }, minOf(2500L, maxOf(1L, expiresAt - SystemClock.elapsedRealtime())))
+            }.onFailure { retry("此设备不支持当前相机组合") }
         }
-        val first = candidates.firstOrNull()
-        if (!force && first?.logicalZoom == true && active == first.path && changeZoom(equiv, onFailure = { tryNext(1) })) return
+        val first = candidates.first()
+        if (!force && first.logicalZoom && active == first.path &&
+            changeZoom(equiv, onFailure = { _ -> tryNext(1) })) return
         tryNext(0)
     }
 
@@ -431,6 +512,7 @@ class CameraPipeline(
         val required = soundRequired
         fun done(result: Result<SavedFrame>) = main.execute {
             captureInProgress = false
+            previewWatchdog.resume()
             if (!closed) capture?.targetRotation = deviceRotation
             if (!closed) onDone(result)
             if (detached) release()
@@ -520,6 +602,8 @@ class CameraPipeline(
 
     fun close() {
         closed = true
+        zoomWait?.cancel(); zoomWait = null
+        heartbeat.stop(); previewWatchdog.stop()
         orientationListener.disable()
         detached = true
         metering.close()
@@ -537,5 +621,6 @@ enum class Exposure { UNKNOWN, METERING, READY, LOW }
 data class CameraState(val ready: Boolean = false, val current: Int? = null, val available: Set<Int> = emptySet(),
     val message: String? = null, val exposure: Exposure = Exposure.UNKNOWN, val stillSize: Size? = null,
     val metering: MeteringStatus = MeteringStatus.WAITING, val meteringEv: Float? = null,
-    val photoRotation: Int = 90, val diagnostics: String = "", val lensLabels: Map<Int, String> = emptyMap())
+    val photoRotation: Int = 90, val diagnostics: String = "", val lensLabels: Map<Int, String> = emptyMap(),
+    val switching: Boolean = false, val lensNotice: String? = null, val visibility: CameraVisibility = CameraVisibility())
 data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)

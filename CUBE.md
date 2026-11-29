@@ -1,6 +1,14 @@
-# Curtayn CUBE 0.3.10-cube.8
+# Curtayn CUBE 0.3.10-cube.9
 
 这是从非 Duo 的 `v0.3.9` 分出的独立相机版本。应用名 Curtayn CUBE，包名 `com.filmritual.camera.cube`，Android 11 及以上可用；原版 Curtayn 和 Duo 仍可独立安装、使用。
+
+## CUBE.9 镜头兼容更新
+
+常规包名和私有库不变，可直接升级 CUBE.8。本版与 Duo.13 同步副摄低负载配置、变焦独立超时、持续出帧确认、停帧检测、失败返回主摄与取消／重连按钮。Info 新增镜头兼容检测，可测试实际候选、复制短结果并分享纯文字报告。
+
+K80 特殊包单独构建：`gradlew.bat :app:assembleRelease -Pk80Compat=true`，使用 `org.codeaurora.snapcam`、版本 `0.3.10-k80.2`、版本码 2。普通 CUBE 默认使用 `com.filmritual.camera.cube`、版本码 25。两个安装包来源一致，K80 包优先直接连接并在拍摄页显示检测面板；不使用特殊参数时生成正常 CUBE。
+
+[完整兼容说明与真机验收](CAMERA-COMPATIBILITY.md)。此更新针对用户提供的 K80／vivo X300 Ultra 问题增加保护，尚无目标机型真机验收结果；不保证解锁厂商隐藏镜头。
 
 ## 自选 CUBE
 
