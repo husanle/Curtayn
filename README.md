@@ -1,6 +1,21 @@
 # Curtayn
 
-**[直接下载 APK · v0.3.9](https://github.com/husanle/Curtayn/releases/download/v0.3.9/Curtayn-0.3.9.apk)** · **[最新 Release](https://github.com/husanle/Curtayn/releases/latest)**
+## 衍生版本下载 / Download editions
+
+| 版本 | 适合的用途 | APK 下载 | Release |
+| --- | --- | --- | --- |
+| **Curtayn Duo 0.4.0-duo.12** | 胶片、拍立得、SD＋CF 数码相机三条路线，内置预设与自选 CUBE | **[下载 Duo APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.12/Curtayn-Duo-0.4.0-duo.12.apk)** | [Duo Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.12) |
+| **Curtayn CUBE 0.3.10-cube.8** | 经典胶片界面，自选 CUBE 与预设管理 | **[下载 CUBE APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.8/Curtayn-CUBE-0.3.10-cube.8.apk)** | [CUBE Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.8) |
+
+均支持 **Android 11 及以上**，可与原版独立安装。相同路线可覆盖升级；Release 的 **Assets** 中同时提供 APK 和 SHA-256 校验文件。`Source code` 为源码压缩包。
+
+两个衍生版均含时间戳亮度、位置微调和镜头检测更新。副摄可用性随手机和固件变化，K80 / X300 Ultra 尚待对应版本的真机验收。
+
+---
+
+### 原版 Curtayn 0.3.9
+
+**[下载原版 APK · v0.3.9](https://github.com/husanle/Curtayn/releases/download/v0.3.9/Curtayn-0.3.9.apk)** · **[原版稳定 Release](https://github.com/husanle/Curtayn/releases/latest)**
 
 手机用户点击「直接下载 APK」即可获取安装包，支持 Android 11 及以上。也可进入 Release，在 **Assets** 中选择 `Curtayn-0.3.9.apk`；`Source code` 是源码压缩包。Release 同时提供 SHA-256 校验文件。
 
