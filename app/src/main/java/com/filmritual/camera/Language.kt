@@ -32,6 +32,7 @@ internal fun translate(value: String, language: UiLanguage): String {
     if (language == UiLanguage.ZH) return value
     instantTranslations[value]?.let { return it }
     cameraAssistTranslations[value]?.let { return it }
+    cameraCompatibilityTranslations[value]?.let { return it }
     imprintTranslations[value]?.let { return it }
     duoTranslations[value]?.let { return it }
     translations[value]?.let { return it }

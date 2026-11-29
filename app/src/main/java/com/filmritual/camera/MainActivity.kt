@@ -334,6 +334,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         permitted = hasCamera()
         connect()
+        pipeline?.onForeground()
         if (motionEnabled) motion.start()
         if (horizonEnabled) horizonSensor.start()
     }
@@ -420,6 +421,8 @@ class MainActivity : ComponentActivity() {
         preferences.edit().putBoolean("compatibleZoom", value).apply()
         pipeline?.setCompatibleZoom(value)
     }
+    fun returnToPrimary() { if (!busy) pipeline?.returnToPrimary() }
+
     fun rescanLenses() {
         if (busy) return
         meteringSpot = null
@@ -738,11 +741,18 @@ class MainActivity : ComponentActivity() {
     }
     fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     fun copyDiagnostics() {
-        val report = "Curtayn " + packageManager.getPackageInfo(packageName, 0).versionName + "\n" +
-            android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + "\nAndroid " + android.os.Build.VERSION.RELEASE +
-            " / " + android.os.Build.DISPLAY + "\n" + camera.diagnostics
+        val report = cameraFullReport(this, camera, compatibleZoom)
         getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Curtayn camera diagnostics", report))
         Toast.makeText(this, text("诊断已复制"), Toast.LENGTH_SHORT).show()
+    }
+    fun copyLensResult() {
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(
+            "Curtayn lens result", cameraShortReport(camera, packageName)))
+        Toast.makeText(this, text("检测结果已复制"), Toast.LENGTH_SHORT).show()
+    }
+    fun shareLensReport() {
+        runCatching { startActivity(Intent.createChooser(cameraReportShareIntent(cameraFullReport(this, camera, compatibleZoom)), text("分享镜头报告"))) }
+            .onFailure { Toast.makeText(this, text("无法分享，请复制诊断"), Toast.LENGTH_SHORT).show() }
     }
     private fun storeRoll() {
         preferences.edit().putString("film", roll.film.key).putInt("frames", roll.frames).putInt("grainIso", filmIso)
