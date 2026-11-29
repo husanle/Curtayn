@@ -78,11 +78,12 @@ fun CameraScreen(app: MainActivity) {
                         Modifier.size(34.dp).clip(shape).background(colorResource(R.color.curtayn_steel_background)))
                     Spacer(Modifier.width(9.dp))
                     FilmText(stringResource(R.string.app_name), Modifier.weight(1f), color = Color(0xffe0eaf0),
-                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .65.sp)
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .65.sp)
                     Control("Info", { info = true }, selected = info)
                     Spacer(Modifier.width(5.dp))
                     Control("设置", { settings = true }, selected = settings)
                 }
+                K80TestStatus(app)
                 Viewfinder(app, textures, Modifier.weight(1f))
                 if (app.picker != null) FilmDeck(app) { original = it } else {
                     ShootingDeck(app, textures)

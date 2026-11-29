@@ -83,7 +83,7 @@ class ClassicCubeUiTest {
     @Test fun systemFilePickerLoadsCustomCubeAndSelectionSurvivesRestart() {
         compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
         compose.runOnIdle { compose.activity.chooseLanguage(LanguageChoice.CHINESE) }
-        compose.onNodeWithText("Curtayn CUBE").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.app_name)).assertIsDisplayed()
         compose.onNodeWithText("选择记录介质").assertDoesNotExist()
         screenshot("classic-camera")
         val app = compose.activity

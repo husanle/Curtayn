@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
         imprintOffsetY = normalizedImprintOffset(preferences.getFloat("imprintOffsetY", DEFAULT_IMPRINT_OFFSET))
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
-        compatibleZoom = preferences.getBoolean("compatibleZoom", android.os.Build.MANUFACTURER.equals("Xiaomi", true))
+        compatibleZoom = preferences.getBoolean("compatibleZoom", false)
         haptics = preferences.getBoolean("haptics", true)
         hapticStrength = preferences.getFloat("hapticStrength", .84f).coerceIn(.35f, 1f)
         filmEdges = preferences.getBoolean("filmEdges", false)
@@ -334,6 +334,19 @@ class MainActivity : ComponentActivity() {
         if (roll.phase == Phase.CAPTURING || importingCubes || deleteCubeBusy) return
         meteringSpot = null
         pipeline?.rescanLenses()
+    }
+
+    fun copyK80Result() {
+        val summary = k80ShortReport(camera, packageName)
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(
+            android.content.ClipData.newPlainText("Curtayn K80 test result", summary))
+        Toast.makeText(this, text("检测结果已复制"), Toast.LENGTH_SHORT).show()
+    }
+
+    fun shareK80Report() {
+        val report = k80FullReport(this, camera, compatibleZoom)
+        runCatching { startActivity(Intent.createChooser(k80ReportShareIntent(report), text("分享检测报告"))) }
+            .onFailure { Toast.makeText(this, text("分享失败，请使用复制结果"), Toast.LENGTH_SHORT).show() }
     }
 
     fun focus(x: Float, y: Float) {

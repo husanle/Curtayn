@@ -1,3 +1,17 @@
+# Curtayn K80 Test T1
+
+基于 CUBE.8 的独立兼容实验，版本 `0.3.10-k80.1`，最低 Android 11。使用测试包名 `org.codeaurora.snapcam`，用于验证 Redmi K80 是否因应用识别方式而开放超广角。实际效果待 K80 验证。
+
+安装文件：`Curtayn-CUBE-K80-Test-0.3.10-k80.1.apk`。打开 **Curtayn K80 Test**，允许相机后查看顶部结果；发现候选后点击“测试超广角”，确认实时画面与保存的照片均变宽。可一键复制短结果或分享完整报告。
+
+**[下载 K80 T1 测试 APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-k80.1/Curtayn-CUBE-K80-Test-0.3.10-k80.1.apk)** · [独立预发布页](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-k80.1)
+
+[安装、测试与包名冲突说明](K80-COMPATIBILITY-TEST.md)。正式 CUBE.8 的包名和私有导入库保持独立。测试包与同包名的其他 GCam 应用不能并存。
+
+---
+
+以下保留基础版 CUBE 的使用说明。
+
 # Curtayn
 
 当前分支 `feature/classic-cube-0.3.10` 是基于非 Duo 原版 `v0.3.9` 的 **Curtayn CUBE 0.3.10-cube.1**。保留原来的胶片取景、装卷、过片和 48 款胶卷，加入「选卷 → 导入 CUBE → 我的 CUBE」流程，支持多选文件、实时预览、强度与附加颗粒调节。

@@ -40,6 +40,16 @@ internal fun translate(value: String, language: UiLanguage): String {
 }
 
 private val translations = mapOf(
+    "K80 包名兼容测试 · T1" to "K80 package compatibility test · T1",
+    "等待相机检测" to "Waiting for camera scan", "仍只检测到主摄" to "Only the main camera was detected",
+    "返回了更多相机信息，超广角尚不可选" to "More camera metadata returned; ultra-wide is not selectable yet",
+    "发现超广角候选，可以点击测试" to "Ultra-wide candidate found; tap to test",
+    "已选超广角候选，请确认画面变宽" to "Ultra-wide candidate selected; check that the view is wider",
+    "请先允许相机权限" to "Allow camera access first", "测试超广角" to "Test wide", "重新检测" to "Rescan",
+    "复制结果" to "Copy result", "分享报告" to "Share report", "分享检测报告" to "Share camera report",
+    "检测结果已复制" to "Test result copied", "分享失败，请使用复制结果" to "Sharing failed; use Copy result",
+    "系统后摄" to "Public rear cameras", "可选视角" to "Selectable views",
+    "基于 CUBE.8 的独立包名实验，打开后先查看顶部检测结果。" to "Independent package experiment based on CUBE.8. Check the scan result at the top.",
     "设置" to "Settings", "机身设置" to "Camera settings", "快门" to "Shutter", "过片" to "Advance",
     "取景器" to "Finder", "成片" to "Output", "完成" to "Done", "返回" to "Back", "取消" to "Cancel",
     "平均测光" to "Average metering", "中央权重测光" to "Center-weighted metering", "点测光" to "Spot metering",

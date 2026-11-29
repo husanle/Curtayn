@@ -206,6 +206,10 @@ class CameraPipeline(
         val primary = runCatching { Camera2CameraInfo.from(source.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA)).cameraId }.getOrNull() ?: logical.keys.firstOrNull()
         val report = mutableListOf("facing=back", "CameraX=${logical.keys.joinToString()}")
         val visibleIds = runCatching { manager.cameraIdList.toSet() }.getOrDefault(emptySet())
+        val rearIds = visibleIds.filter { id -> runCatching {
+            manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraSelector.LENS_FACING_BACK
+        }.getOrDefault(false) }.toSet()
+        val physicalSeen = linkedSetOf<String>()
         report += "Camera2=${visibleIds.joinToString()}"
         // Camera2 IDs excluded by CameraX are reported instead of silently disappearing.
         for (id in visibleIds - logical.keys) {
@@ -229,6 +233,7 @@ class CameraPipeline(
                 }.getOrDefault(emptyMap())
                 val physicalIds =
                     runCatching { metadata?.physicalCameraIds.orEmpty() }.getOrDefault(emptySet()) + physicalInfos.keys
+                physicalSeen += physicalIds
                 for (physical in physicalIds) {
                     val info = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull()
                     val found = toPath(info, parent, physical, metadata, physicalInfos[physical])
@@ -242,7 +247,8 @@ class CameraPipeline(
         }
         report += candidates.map { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
         diagnosticCatalog = report.joinToString("\n")
-        show(state.copy(diagnostics = diagnosticCatalog))
+        show(state.copy(diagnostics = diagnosticCatalog,
+            visibility = CameraVisibility(true, visibleIds, rearIds, physicalSeen, mainLens)))
         updateAvailable()
     }
 
@@ -499,7 +505,7 @@ class CameraPipeline(
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Curtayn CUBE")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Curtayn K80 Test")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
@@ -537,5 +543,6 @@ enum class Exposure { UNKNOWN, METERING, READY, LOW }
 data class CameraState(val ready: Boolean = false, val current: Int? = null, val available: Set<Int> = emptySet(),
     val message: String? = null, val exposure: Exposure = Exposure.UNKNOWN, val stillSize: Size? = null,
     val metering: MeteringStatus = MeteringStatus.WAITING, val meteringEv: Float? = null,
-    val photoRotation: Int = 90, val diagnostics: String = "", val lensLabels: Map<Int, String> = emptyMap())
+    val photoRotation: Int = 90, val diagnostics: String = "", val lensLabels: Map<Int, String> = emptyMap(),
+    val visibility: CameraVisibility = CameraVisibility())
 data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)

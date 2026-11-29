@@ -102,10 +102,10 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().heightIn(max = 700.dp).clip(shape).background(deck).padding(18.dp)) {
             FilmText(app.getString(R.string.app_name), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = paper)
             FilmText("v$version · Android ${android.os.Build.VERSION.RELEASE}", color = brass, fontSize = 12.sp)
-            FilmText("先装一卷，拨一下，再按快门。", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+            FilmText("基于 CUBE.8 的独立包名实验，打开后先查看顶部检测结果。", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
             HorizontalDivider(color = line)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                InfoSection("使用说明", "选择胶卷 → 拨杆过片 → 按住快门对焦，松手拍照。照片保存到 Pictures/Curtayn CUBE。")
+                InfoSection("使用说明", "先看顶部检测结果；发现候选后点击测试超广角，确认画面变宽再试拍。照片保存到 Pictures/Curtayn K80 Test。")
                 InfoSection("自选 CUBE", "在选卷页导入手机中的 CUBE 文件，支持多选。我的 CUBE 可调强度与附加颗粒。导入文件在本机保存，卸载会清除。")
                 InfoSection("测光说明", "平均：全画面；中央权重：偏重中央；点测光：点击取景窗选点；高光权重：持续寻找亮部并优先测量。")
                 FilmText("点击右下测光符号切换模式。点测光可分别点击亮处和暗处，等待 EV 稳定后拍摄。", color = muted, fontSize = 12.sp)

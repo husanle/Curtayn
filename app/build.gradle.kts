@@ -7,11 +7,11 @@ android {
     namespace = "com.filmritual.camera"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.filmritual.camera.cube"
+        applicationId = "org.codeaurora.snapcam"
         minSdk = 30
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.3.10-cube.8"
+        versionCode = 1
+        versionName = "0.3.10-k80.1"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
