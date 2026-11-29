@@ -12,8 +12,8 @@ android {
         applicationId = if (k80Compat) "org.codeaurora.snapcam" else "com.filmritual.camera.cube"
         minSdk = 30
         targetSdk = 36
-        versionCode = if (k80Compat) 2 else 25
-        versionName = if (k80Compat) "0.3.10-k80.2" else "0.3.10-cube.9"
+        versionCode = if (k80Compat) 2 else 26
+        versionName = if (k80Compat) "0.3.10-k80.2" else "0.3.10-cube.10"
         resValue("string", "app_name", if (k80Compat) "Curtayn K80 Compat" else "Curtayn CUBE")
     }
     buildFeatures { compose = true }

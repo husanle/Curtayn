@@ -1,6 +1,12 @@
-# Curtayn CUBE 0.3.10-cube.9
+# Curtayn CUBE 0.3.10-cube.10
 
 这是从非 Duo 的 `v0.3.9` 分出的独立相机版本。应用名 Curtayn CUBE，包名 `com.filmritual.camera.cube`，Android 11 及以上可用；原版 Curtayn 和 Duo 仍可独立安装、使用。
+
+## CUBE.10 默认镜头模式更新
+
+根据用户反馈，vivo X300 Ultra 开启“兼容镜头切换”后可以使用。本版在该机型没有手动保存选择时默认开启兼容模式；已保存的开启或关闭设置照常保留。识别官方国内型号 V2547A／V2547DA 和 X300 Ultra 名称写法。其他 vivo 机型不因此更改默认值。
+
+此变更只调整默认连接路径，不新增虚构镜头，也不代表 Redmi K80 超广角问题已解决。K80 特殊包仍保留 T2；小米官方接入材料已在本地准备，账号、SDK和权限申请尚待完成。普通 CUBE 版本码为 26。
 
 ## CUBE.9 镜头兼容更新
 

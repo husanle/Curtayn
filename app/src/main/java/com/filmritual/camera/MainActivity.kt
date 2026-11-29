@@ -177,7 +177,8 @@ class MainActivity : ComponentActivity() {
         imprintOffsetY = normalizedImprintOffset(preferences.getFloat("imprintOffsetY", DEFAULT_IMPRINT_OFFSET))
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
-        compatibleZoom = preferences.getBoolean("compatibleZoom", packageName != "org.codeaurora.snapcam" && android.os.Build.MANUFACTURER.equals("Xiaomi", true))
+        compatibleZoom = loadCompatibleLensSwitching(preferences, android.os.Build.MANUFACTURER,
+            android.os.Build.BRAND, android.os.Build.MODEL, packageName)
         haptics = preferences.getBoolean("haptics", true)
         hapticStrength = preferences.getFloat("hapticStrength", .84f).coerceIn(.35f, 1f)
         filmEdges = preferences.getBoolean("filmEdges", false)
