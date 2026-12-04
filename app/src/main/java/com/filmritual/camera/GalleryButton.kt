@@ -22,11 +22,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun GalleryButton(onOpen: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
     val resources = LocalContext.current.resources
-    val bitmap = remember(resources) { BitmapFactory.decodeResource(resources, R.drawable.album_open,
+    val bitmap = remember(resources) { BitmapFactory.decodeResource(resources, R.drawable.gallery_wordmark,
         BitmapFactory.Options().apply { inSampleSize = 4 }) }
     Box(modifier.size(50.dp, 44.dp).testTag("gallery-button").clickable(enabled = enabled,
         role = Role.Button, onClickLabel = LocalTranslator.current("相册"), onClick = onOpen), contentAlignment = Alignment.Center) {
-        Image(bitmap.asImageBitmap(), LocalTranslator.current("相册"), Modifier.size(48.dp, 37.dp), contentScale = ContentScale.Fit)
+        Image(bitmap.asImageBitmap(), LocalTranslator.current("相册"), Modifier.size(40.dp, 40.dp), contentScale = ContentScale.Fit)
     }
 }
 
