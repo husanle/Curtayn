@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -226,12 +228,16 @@ private fun HardwarePlate(app: MainActivity, dial: () -> Unit) {
     val asset = if (instant) "duo/instant-plate.png" else "duo/${app.digitalCamera.plate}"
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
         AssetArt(asset, null, Modifier.matchParentSize(), ContentScale.FillBounds)
-        Column(Modifier.width(maxWidth * .35f).align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            FilmText(if (instant) "INSTANT" else app.digitalCamera.shortTitle,
-                color = textColor, fontFamily = mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            FilmText(if (instant) { if (app.busy) "PRINT" else "READY" } else "${(app.digitalStrength * 100).toInt()}%", color = textColor.copy(alpha = .7f), fontSize = 10.sp,
-                modifier = Modifier.padding(top = 5.dp))
+        val styleMount = app.digitalCamera.styleMount
+        Canvas(Modifier.matchParentSize()) {
+            drawIntoCanvas { output -> drawSelectorScale(output.nativeCanvas, size.width * styleMount.x,
+                size.height * styleMount.y, size.height * styleMount.diameter * .34f, 0f, app.digitalStrength) }
         }
+        val exposureMount = app.digitalCamera.exposureMount
+        val exposureSize = maxHeight * exposureMount.diameter
+        MountedExposureDial(app, Modifier.offset(maxWidth * exposureMount.x - exposureSize / 2,
+            maxHeight * exposureMount.y - exposureSize / 2).size(exposureSize), embeddedArtwork = app.digitalCamera in setOf(DigitalCamera.X100VI, DigitalCamera.M9))
+
         Box(Modifier.align(Alignment.CenterStart).width(maxWidth * .32f).fillMaxHeight()
             .semantics { contentDescription = app.text("风格设置") }
             .clickable(enabled = !app.busy, role = Role.Button, onClick = dial))

@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,7 +34,7 @@ class ExposureDialUiTest {
         compose.setContent { MaterialTheme { Column(Modifier.fillMaxSize().background(ink)) {
             for (design in listOf(ExposureDialDesign.X100VI, ExposureDialDesign.EOS5D2, ExposureDialDesign.SX70)) {
                 FilmText(design.name, color = paper)
-                ExposureCompensationPanel(value.floatValue, range, design, true, { value.floatValue = range.quantize(it) })
+                ExposureDial(value.floatValue, range, design, true, { value.floatValue = range.quantize(it) }, Modifier.size(100.dp))
             }
         } } }
         compose.onAllNodesWithTag("exposure-dial")[0].performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }

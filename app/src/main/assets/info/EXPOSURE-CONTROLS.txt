@@ -1,6 +1,7 @@
 Curtayn exposure controls - model reference audit, 2026-12-05
 
-The app has 8 film bodies, 12 digital references and 5 instant bodies. Profiles are
+Duo has 8 film bodies, 12 digital references and 5 instant bodies; CUBE uses the
+8 film-body profiles. Profiles are
 selected by model, not just manufacturer. These are independently drawn UI
 adaptations, not reproductions of complete original camera controls.
 
@@ -46,7 +47,7 @@ Digital models
 - Leica M9: exposure compensation can use the shutter release + setting dial or
   menu, not a numbered top EV dial. App adds an external EV scale to rear-wheel
   styling. Original Leica M9/M9-P manual, exposure-compensation section:
-  https://www.overgaard.dk/pdf/Leica-M9_M9P-EN-D-Instruction-manual.pdf
+  https://leica-camera.com/sites/default/files/pm-29311-Leica-M9-M9-P_Instructions_DE-EN_2.pdf
 - Leica M (Typ 240): focus button + setting dial; independent rear-wheel profile.
   Original instruction manual, printed p185 (PDF p57):
   https://leica-camera.com/sites/default/files/pm-90872-Leica-MTyp240_Instructions_en.pdf
@@ -118,9 +119,22 @@ Instant models
 
 Artwork and layout
 - New physical base textures generated with the built-in image_gen tool. Exact
-  prompts and output paths: tools/exposure-controls-generation.json. All readable
+  prompts and output paths: tools/exposure-controls-generation.json and
+  tools/exposure-controls-generation-v2.json. All readable
   scales, values and indices are native drawing, no generated text.
 - Existing camera plates, film art, instant panels, shutters and levers are reused.
+- The film EV dial is mounted in free panel space, with model-specific mounting
+  positions checked against the lever silhouette throughout its full sweep.
+  The native winding hit area excludes the added EV dial. Lever pixels were
+  checked across the complete 36-42 degree sweeps, including return travel; the
+  existing ISO, shutter, lever pivots and A/M target coordinates are preserved. Digital EV occupies
+  unused center space, preserving the original style control and shutter targets.
+  Mini 90 has a complete uncropped replacement panel and a designed annular EV
+  mounting seat around the original center control. Its silver center block is
+  removed visually; the center settings target remains available. The original
+  paper/color dial, shutter and print logic are retained. M9 and X100VI have
+  dedicated panels with the exposure seat drawn into the same body material.
+  There is no separate floating EV section below the camera.
 - Camera artwork is never stretched to follow a phone's screen aspect. Shorter
   portrait screens retain the original vertical arrangement, material aspect,
   control order and instant-camera gestures. The lower region scrolls only when
@@ -134,3 +148,9 @@ Engineering references
 - In-app viewer queries only the app photo directory, uses no external image
   ACTION_VIEW intent and adds no broad media-library permission.
   https://developer.android.com/training/data-storage/shared/media
+
+Final visual treatment: every exposure face has -3..+3 numerals and third-stop
+incisions, filled and bevel-shaded as machined engraving. Original color/style
+controls have their own selector/strength graduations. No added explanatory
+captions or floating EV cards. The film control plate extends to accommodate a
+larger 0.26-body-width exposure dial while preserving existing control positions.

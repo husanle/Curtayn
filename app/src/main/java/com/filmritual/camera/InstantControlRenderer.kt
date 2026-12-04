@@ -15,7 +15,7 @@ internal class InstantControlRenderer(private val source: Bitmap) {
     private val moving = Matrix()
 
     fun draw(canvas: Canvas, width: Float, height: Float, layout: InstantControlLayout,
-        angle: Float, depression: Float) {
+        angle: Float, depression: Float, exposure: Pair<ControlCircle, Float>? = null) {
         if (width <= 0 || height <= 0) return
         val factor = maxOf(width / source.width, height / source.height)
         surface.setScale(factor, factor)
@@ -39,6 +39,17 @@ internal class InstantControlRenderer(private val source: Bitmap) {
         }
         if (angle % 360f != 0f) movingPart(layout.dial, true)
         if (depression < 1f) movingPart(layout.shutter, false)
+        exposure?.let { (zone, rotation) ->
+            if (rotation % 360f != 0f) {
+                val x=width*zone.x;val y=height*zone.y;val diameter=height*zone.diameter
+                moving.set(surface);moving.postRotate(rotation,x,y);texture.setLocalMatrix(moving);paint.shader=texture
+                val saved=canvas.save()
+                val ring=android.graphics.Path().apply { fillType=android.graphics.Path.FillType.EVEN_ODD
+                    addCircle(x,y,diameter*.445f,android.graphics.Path.Direction.CW)
+                    addCircle(x,y,diameter*.31f,android.graphics.Path.Direction.CW) }
+                canvas.clipPath(ring);canvas.drawCircle(x,y,diameter*.445f,paint);canvas.restoreToCount(saved)
+            }
+        }
         paint.shader = null
     }
 }

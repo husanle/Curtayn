@@ -48,7 +48,19 @@ class AdaptiveCameraUiTest {
         val deck = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
         val ev = compose.onNodeWithTag("exposure-dial").fetchSemanticsNode().boundsInRoot
         val finder = compose.onNodeWithTag("live-opening").fetchSemanticsNode().boundsInRoot
-        assertFalse("Exposure control must not cover shooting controls", deck.overlaps(ev))
+        assertTrue("EV is mounted inside the existing camera assembly", deck.contains(ev.topLeft) && deck.contains(ev.bottomRight - androidx.compose.ui.geometry.Offset(.1f,.1f)))
+        if (compose.activity.medium == RecordingMedium.FILM) {
+            val iso = compose.onNodeWithTag("iso-dial").fetchSemanticsNode().boundsInRoot
+            val mode = compose.onNodeWithTag("advance-mode-toggle").fetchSemanticsNode().boundsInRoot
+            assertFalse(iso.overlaps(ev)); assertFalse(mode.overlaps(ev))
+        } else if (compose.activity.medium == RecordingMedium.INSTANT) {
+            val shutter = compose.onNodeWithTag("instant-shutter").fetchSemanticsNode().boundsInRoot
+            val color = compose.onNodeWithTag("instant-dial").fetchSemanticsNode().boundsInRoot
+            val mode = compose.onNodeWithTag("instant-mode").fetchSemanticsNode().boundsInRoot
+            assertFalse(shutter.overlaps(ev)); assertFalse(color.overlaps(ev))
+            // The original mode target remains wholly within the transparent center.
+            assertTrue((mode.center - ev.center).getDistance() < ev.width * .31f)
+        }
         assertFalse("Exposure control must not cover the finder", finder.overlaps(ev))
         assertTrue("Finder keeps usable space", finder.height >= 120f && finder.width >= 120f)
         val aspect = if (compose.activity.medium == RecordingMedium.INSTANT) compose.activity.instantCamera.format.imageAspect else .75f
@@ -68,13 +80,19 @@ class AdaptiveCameraUiTest {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         try { view.draw(Canvas(bitmap)); File("build/exposure-ui/$name.png").apply { parentFile?.mkdirs() }.outputStream()
             .use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) } } finally { bitmap.recycle() }
+        val bounds = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
+        val controls = Bitmap.createBitmap(kotlin.math.ceil(bounds.width).toInt(), kotlin.math.ceil(bounds.height).toInt(), Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(controls); canvas.translate(-bounds.left, -bounds.top); view.draw(canvas)
+            File("build/exposure-ui/$name-controls.png").outputStream().use { controls.compress(Bitmap.CompressFormat.PNG,100,it) }
+        } finally { controls.recycle() }
     }
     }
     @Test fun everyAppModelKeepsSeparateControlsAndItsActualFraming() {
         ready()
         for (model in DigitalCamera.entries) { select(RecordingMedium.SD, model = model); check()
-            if (model in listOf(DigitalCamera.X100VI,DigitalCamera.G12,DigitalCamera.EOS5D2,DigitalCamera.GR2)) screenshot("digital-${model.name}") }
-        for (model in Shutter.entries) { select(RecordingMedium.FILM, film = model); check() }
+            if (model in listOf(DigitalCamera.X100VI,DigitalCamera.G12,DigitalCamera.EOS5D2,DigitalCamera.GR2,DigitalCamera.M9)) screenshot("digital-${model.name}") }
+        for (model in Shutter.entries) { select(RecordingMedium.FILM, film = model); check(); if (model == Shutter.FM2 || model == Shutter.LEICA) screenshot("film-${model.name}") }
         for (model in InstantCamera.entries) { select(RecordingMedium.INSTANT, instant = model); check()
             if (model == InstantCamera.SX70 || model == InstantCamera.MINI90) screenshot("instant-${model.name}") }
     }
@@ -82,6 +100,32 @@ class AdaptiveCameraUiTest {
     fun shorterPhonesKeepTheOriginalOrderAndMakeOverflowScrollable() {
         ready()
         for (medium in RecordingMedium.entries) { select(medium); check(); compose.onNodeWithTag("controls-scroll").assertExists(); screenshot("short-${medium.name}") }
+    }
+    @Test @Config(qualifiers = "zh-rCN-w320dp-h568dp-xhdpi")
+    fun narrowPhonesKeepControlsAndPhotoFraming() {
+        ready()
+        for (medium in RecordingMedium.entries) { select(medium); check() }
+    }
+    @Test fun exposureRingKeepsTheOriginalInstantButtonAndColorLogicAndNeverWindsFilm() {
+        ready(); select(RecordingMedium.INSTANT, instant = InstantCamera.MINI90)
+        val app = compose.activity
+        val look = app.instantFilm.key
+        compose.onNodeWithTag("exposure-dial").performTouchInput {
+            swipe(androidx.compose.ui.geometry.Offset(width*.50f,height*.12f),
+                androidx.compose.ui.geometry.Offset(width*.84f,height*.34f),500)
+        }
+        compose.runOnIdle { assertEquals(look,app.instantFilm.key); assertTrue(kotlin.math.abs(app.exposureBias) > .01f) }
+        compose.onNodeWithTag("instant-mode").performClick()
+        compose.onNodeWithText("风格设置").assertIsDisplayed()
+        compose.onNodeWithText("完成").performClick()
+        for (body in Shutter.entries) {
+            select(RecordingMedium.FILM,film=body)
+            compose.runOnIdle { app.toggleAutoAdvance(false); app.changeExposureBias(0f) }
+            compose.onNodeWithTag("exposure-dial").performTouchInput {
+                swipe(center,center+androidx.compose.ui.geometry.Offset(width*.30f,0f),500)
+            }
+            compose.runOnIdle { assertEquals(Phase.NEEDS_WIND,app.roll.phase); assertTrue(kotlin.math.abs(app.exposureBias) > .01f) }
+        }
     }
     @Test fun openingTheAlbumNeverLaunchesAnExternalImageResolverAndEvRestores() {
         ready(); select(RecordingMedium.FILM)

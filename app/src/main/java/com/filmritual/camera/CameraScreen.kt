@@ -132,9 +132,7 @@ private fun AdaptiveCameraWorkspace(app: MainActivity, textures: BodyTextures?, 
                         else -> DirectShootingDeck(app)
                     }
                 }
-                if (app.picker == null && !app.digitalPicker) ExposureCompensationPanel(app.exposureBias,
-                    app.camera.exposureRange, app.exposureDesign, app.camera.ready && !app.busy &&
-                        app.camera.exposureRange.supported, app::changeExposureBias)
+
             }
         }
     }

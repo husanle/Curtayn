@@ -29,9 +29,9 @@ enum class InstantCamera(val title: String, val brand: String, val asset: String
     SX70("Polaroid SX-70", "Polaroid", "sx70", InstantFormat.POLAROID, "折叠单反 · 棕色皮纹与红色快门"),
     ONESTEP600("Polaroid OneStep 600", "Polaroid", "onestep600", InstantFormat.POLAROID, "经典盒式机身 · 600 相纸");
     val artwork get() = "duo/instant-cameras/$asset.png"
-    val controlsArtwork get() = "duo/instant-controls/$asset.png"
+    val controlsArtwork get() = if (this == MINI90) "duo/instant-controls/mini90-complete-mounted.png" else "duo/instant-controls/$asset.png"
     private val sourceControls get() = when (this) {
-        MINI90 -> InstantControlLayout(ControlCircle(.205f, .53f, .36f), ControlCircle(.795f, .70f, 1.34f), ControlCircle(.45f, .55f, .18f))
+        MINI90 -> InstantControlLayout(ControlCircle(.19f, .64f, .36f), ControlCircle(.77f, .52f, .96f), ControlCircle(.45f, .55f, .18f))
         SQ6 -> InstantControlLayout(ControlCircle(.167f, .56f, .42f), ControlCircle(.75f, .50f, .91f), ControlCircle(.45f, .55f, .18f))
         WIDE300 -> InstantControlLayout(ControlCircle(.218f, .42f, .35f), ControlCircle(.76f, .50f, .92f), ControlCircle(.487f, .55f, .18f))
         SX70 -> InstantControlLayout(ControlCircle(.167f, .55f, .43f), ControlCircle(.80f, .53f, .61f), ControlCircle(.478f, .50f, .23f))

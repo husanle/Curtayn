@@ -1,29 +1,28 @@
 package com.filmritual.camera
 
 import android.graphics.BitmapFactory
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.*
 
@@ -35,34 +34,16 @@ internal fun dialArcDelta(previous: Offset, current: Offset, center: Offset, wid
     return angle.takeIf(Float::isFinite) ?: 0f
 }
 
-@Composable
-internal fun ExposureCompensationPanel(value: Float, range: ExposureDialRange, design: ExposureDialDesign,
-    enabled: Boolean, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
-    @Composable fun Reading() {
-        Column(horizontalAlignment = Alignment.Start) {
-            FilmText("曝光补偿", color = muted, fontSize = 11.sp)
-            FilmText(exposureValue(value) + " EV", color = if (enabled) paper else muted, fontFamily = mono, fontSize = 16.sp)
-        }
-    }
-    Row(modifier.fillMaxWidth().height(104.dp).padding(horizontal = 14.dp).testTag("exposure-panel"),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (design.placement == DialPlacement.RIGHT) Box(Modifier.weight(1f)) { Reading() }
-        ExposureDial(value, range, design, enabled, onChange, Modifier.size(100.dp))
-        if (design.placement == DialPlacement.LEFT) Box(Modifier.weight(1f)) { Reading() }
-    }
-}
-
-/** A bounded round gesture target. The scale is native drawing, never baked into the texture. */
+/** A machined dial face, optionally an annulus around an existing button. No extra captions. */
 @Composable
 internal fun ExposureDial(value: Float, range: ExposureDialRange, design: ExposureDialDesign, enabled: Boolean,
-    onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    onChange: (Float) -> Unit, modifier: Modifier = Modifier, innerFraction: Float = 0f, drawBase: Boolean = true) {
     val resources = LocalContext.current.resources
-    val bitmap = remember(resources, design.artwork) { BitmapFactory.decodeResource(resources, design.artwork,
-        BitmapFactory.Options().apply { inSampleSize = 2 }).asImageBitmap() }
+    val bitmap = remember(resources, design.artwork, drawBase) { if (drawBase) BitmapFactory.decodeResource(resources, design.artwork,
+        BitmapFactory.Options().apply { inSampleSize = 2 }).asImageBitmap() else null }
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     val description = LocalTranslator.current("曝光补偿")
-    val rear = design.wheel == ExposureWheel.REAR || design.artwork == R.drawable.exposure_rear_wheel || design.wheel == ExposureWheel.LIGHT_DARK
     Box(modifier.testTag("exposure-dial").semantics {
         contentDescription = description
         stateDescription = exposureValue(value) + " EV"
@@ -71,23 +52,21 @@ internal fun ExposureDial(value: Float, range: ExposureDialRange, design: Exposu
         if (!enabled) disabled()
         setProgress { requested -> if (enabled) { change(range.quantize(requested)); true } else false }
         onClick { if (enabled) { change(0f); true } else false }
-    }.pointerInput(enabled, range, design) {
+    }.pointerInput(enabled, range, design, innerFraction) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown()
             val center = Offset(size.width / 2f, size.height / 2f)
-            if ((down.position - center).getDistance() > size.width / 2f) return@awaitEachGesture
+            val distance = (down.position - center).getDistance()
+            if (distance > size.width / 2f || distance < size.width * innerFraction) return@awaitEachGesture
             down.consume()
             var previous = down.position
-            var travel = 0f
-            var start = current
-            var emitted = current
-            var dragging = false
+            var travel = 0f; var start = current; var emitted = current; var dragging = false
             while (true) {
                 val event = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                 if (event.isConsumed) break
                 if (!event.pressed) {
-                    if (!dragging && (event.position - center).getDistance() <= size.width * .22f) change(0f)
+                    if (!dragging && innerFraction == 0f && (event.position - center).getDistance() <= size.width * .22f) change(0f)
                     event.consume(); break
                 }
                 travel += dialArcDelta(previous, event.position, center, size.width.toFloat())
@@ -103,72 +82,82 @@ internal fun ExposureDial(value: Float, range: ExposureDialRange, design: Exposu
             }
         }
     }) {
-        Image(bitmap, null, Modifier.fillMaxSize().padding(if (rear) 18.dp else 5.dp).graphicsLayer {
-            rotationZ = value * design.degreesPerEv * design.direction
-            alpha = if (enabled) 1f else .62f
-        })
         Canvas(Modifier.fillMaxSize()) {
-            drawIntoCanvas { target ->
-                val canvas = target.nativeCanvas
+            drawIntoCanvas { output ->
+                val canvas = output.nativeCanvas
                 val w = size.minDimension; val cx = size.width / 2; val cy = size.height / 2
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    textSize = w * if (rear) .088f else .097f; strokeCap = Paint.Cap.SQUARE
+                val hole = innerFraction * w
+                val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                val saved = canvas.save()
+                if (hole > 0) {
+                    val mask = Path().apply {
+                        fillType = Path.FillType.EVEN_ODD
+                        addCircle(cx, cy, w * .5f, Path.Direction.CW)
+                        addCircle(cx, cy, hole, Path.Direction.CW)
+                    }
+                    canvas.clipPath(mask)
                 }
-                fun color(value: Long) = value.toInt()
-                if (rear) {
-                    // The rear wheel itself is unnumbered on the real camera; an added stationary EV scale surrounds it.
-                    paint.color = 0xff171816.toInt(); canvas.drawCircle(cx, cy, w * .495f, paint)
-                    // Restore wheel over the scale backing without tinting its materials.
-                    val saved = canvas.save()
-                    canvas.rotate(value * design.degreesPerEv * design.direction, cx, cy)
-                    canvas.drawBitmap(bitmap.asAndroidBitmap(), null,
-                        android.graphics.RectF(cx - w * .32f, cy - w * .32f, cx + w * .32f, cy + w * .32f), paint)
-                    canvas.restoreToCount(saved)
+                canvas.save(); canvas.rotate(value * design.degreesPerEv * design.direction, cx, cy)
+                p.alpha = if (enabled) 255 else 165
+                bitmap?.let { canvas.drawBitmap(it.asAndroidBitmap(), null, RectF(cx-w*.49f,cy-w*.49f,cx+w*.49f,cy+w*.49f),p) }
+                canvas.restore()
+                val brightInk = ((design.ink shr 16 and 255) + (design.ink shr 8 and 255) + (design.ink and 255)) > 450
+                p.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                p.textAlign = Paint.Align.LEFT
+                p.textSize = w * if (hole > 0) .102f else .123f
+                p.strokeCap = Paint.Cap.SQUARE
+                fun engrave(path: Path, faded: Boolean) {
+                    val alpha = if (!enabled) 135 else if (faded) 85 else 255
+                    p.shader = null; p.alpha = alpha
+                    p.style = Paint.Style.STROKE; p.strokeWidth = w * .013f
+                    p.color = 0xff030403.toInt()
+                    canvas.save(); canvas.translate(w*.003f,w*.004f); canvas.drawPath(path,p); canvas.restore()
+                    p.strokeWidth = w * .006f; p.color = if (brightInk) 0xff96958c.toInt() else 0xfff8f6e8.toInt()
+                    p.alpha = (alpha * .66f).toInt()
+                    canvas.save(); canvas.translate(-w*.003f,-w*.003f); canvas.drawPath(path,p); canvas.restore()
+                    p.style = Paint.Style.FILL; p.alpha = alpha
+                    p.shader = LinearGradient(0f,cy-w*.45f,0f,cy+w*.45f,
+                        if (brightInk) intArrayOf(0xfffaf7e8.toInt(),design.ink.toInt(),0xffb3b0a1.toInt())
+                        else intArrayOf(0xff151613.toInt(),design.ink.toInt(),0xff3f4038.toInt()),null,Shader.TileMode.CLAMP)
+                    canvas.drawPath(path,p); p.shader = null
                 }
-                if (design.wheel == ExposureWheel.LIGHT_DARK) {
-                    paint.color = 0xff181918.toInt(); canvas.drawCircle(cx, cy, w * .32f, paint)
-                    paint.color = 0xffd7d0bc.toInt()
-                    canvas.drawArc(cx - w * .29f, cy - w * .29f, cx + w * .29f, cy + w * .29f,
-                        -90f + value * 18f, 180f, true, paint)
-                    paint.color = 0xff383933.toInt(); canvas.drawCircle(cx, cy, w * .20f, paint)
-                }
+                val rotation = value * design.degreesPerEv * design.direction
                 for (third in -9..9) {
                     val ev = third / 3f
-                    val angle = design.indexAngle - ev * design.degreesPerEv * design.direction +
-                        if (rear || design.wheel == ExposureWheel.LIGHT_DARK) 0f else value * design.degreesPerEv * design.direction
+                    val angle = design.indexAngle - ev * design.degreesPerEv * design.direction + rotation
                     val radians = Math.toRadians(angle.toDouble())
-                    val faded = range.supported && (ev < range.minimum - .01f || ev > range.maximum + .01f)
-                    paint.color = color(design.ink)
-                    paint.alpha = if (!enabled) 150 else if (faded) 80 else 255
-                    paint.strokeWidth = w * if (third % 3 == 0) .017f else .008f
-                    val r1 = w * if (rear) { if (third % 3 == 0) .437f else .452f } else { if (third % 3 == 0) .385f else .409f }
-                    val r2 = w * if (rear) .476f else .444f
-                    canvas.drawLine(cx + cos(radians).toFloat() * r1, cy + sin(radians).toFloat() * r1,
-                        cx + cos(radians).toFloat() * r2, cy + sin(radians).toFloat() * r2, paint)
-                    if (third % 3 == 0) {
-                        val radius = w * if (rear) .375f else .318f
-                        val x = cx + cos(radians).toFloat() * radius
-                        val y = cy + sin(radians).toFloat() * radius
-                        val label = when { third > 0 -> "+${third / 3}"; third < 0 -> "−${-third / 3}"; else -> "0" }
-                        canvas.save()
-                        if (!rear) canvas.rotate(angle + 90, x, y)
-                        canvas.drawText(label, x, y - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2, paint)
-                        canvas.restore()
+                    val faded = range.supported && (ev < range.minimum-.01f || ev > range.maximum+.01f)
+                    val r1 = w * if (third % 3 == 0) { if (hole>0) .425f else .375f } else .437f
+                    val r2 = w * .461f
+                    val tick = Path().apply {
+                        moveTo(cx+cos(radians).toFloat()*r1,cy+sin(radians).toFloat()*r1)
+                        lineTo(cx+cos(radians).toFloat()*r2,cy+sin(radians).toFloat()*r2)
+                    }
+                    // Recessed tick: dark cut, one highlighted edge, then the filled incision.
+                    p.style = Paint.Style.STROKE; p.strokeWidth = w * if (third%3==0) .018f else .007f
+                    p.color = 0xff030403.toInt(); p.alpha = if (enabled) 230 else 130; canvas.drawPath(tick,p)
+                    p.strokeWidth *= .64f; p.color = design.ink.toInt(); p.alpha = if (faded) 80 else if (enabled) 255 else 150
+                    canvas.save();canvas.translate(-w*.002f,-w*.002f);canvas.drawPath(tick,p);canvas.restore()
+                    if (third%3==0) {
+                        val radius = w * if (hole>0) .377f else .295f
+                        val x = cx+cos(radians).toFloat()*radius; val y = cy+sin(radians).toFloat()*radius
+                        val label = when { third>0 -> "+${third/3}"; third<0 -> "−${-third/3}"; else -> "0" }
+                        val baseline = y-(p.fontMetrics.ascent+p.fontMetrics.descent)/2
+                        val glyph = Path(); p.getTextPath(label,0,label.length,x-p.measureText(label)/2,baseline,glyph)
+                        canvas.save();canvas.rotate(angle+90,x,y);engrave(glyph,faded);canvas.restore()
                     }
                 }
-                paint.alpha = if (enabled) 255 else 150
-                paint.color = if (rear) 0xffdad9d0.toInt() else color(design.ink)
-                paint.textSize = w * .085f
-                if (design.centerLabel.isNotEmpty()) canvas.drawText(design.centerLabel, cx,
-                    cy - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2, paint)
-                // Index is fixed to the body for top dials, and follows the selected value for rear wheels.
-                val index = design.indexAngle - if (rear || design.wheel == ExposureWheel.LIGHT_DARK)
-                    value * design.degreesPerEv * design.direction else 0f
-                canvas.save(); canvas.rotate(index + 90, cx, cy)
-                paint.color = color(design.accent); paint.strokeWidth = w * .026f
-                canvas.drawLine(cx, cy - w * .458f, cx, cy - w * .495f, paint)
-                canvas.restore()
+                if (hole>0) {
+                    p.style=Paint.Style.STROKE;p.strokeWidth=w*.009f;p.color=0xff121410.toInt();p.alpha=200
+                    canvas.drawCircle(cx,cy,hole+w*.004f,p)
+                    p.strokeWidth=w*.003f;p.color=0xffdfddd0.toInt();p.alpha=150
+                    canvas.drawCircle(cx,cy,hole+w*.011f,p)
+                }
+                canvas.restoreToCount(saved)
+                p.shader=null;p.alpha=if(enabled)255 else 150;p.style=Paint.Style.STROKE
+                p.color=design.accent.toInt();p.strokeWidth=w*.022f
+                canvas.save();canvas.rotate(design.indexAngle+90,cx,cy)
+                canvas.drawLine(cx,cy-w*.465f,cx,cy-w*.499f,p);canvas.restore()
             }
         }
     }
