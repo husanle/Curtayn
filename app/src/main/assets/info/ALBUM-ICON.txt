@@ -1,5 +1,10 @@
-Curtayn open album icon — 2026-12-04
-Generated with the built-in image_gen tool, using the user supplied image as a shape/style reference.
-Final source: app/src/main/res/drawable-nodpi/album_open.png
-The selected asset shows an open aged-paper photo album with four empty photo mounts; it replaces the rejected closed-cover design.
-Prompt: Create an original open antique photo album viewed from above, two facing warm ivory and parchment-yellow pages, dark central binding, worn brown leather edges, two empty rectangular photo areas per page held by dark triangular photo corners. Readable at 40–48 dp; wide 1.45:1 silhouette. Transparent background. No text, watermarks, logos, mountain photos, cover-facing book, metal frame or platform.
+Curtayn gallery wordmark — 2026-12-04
+Mode: built-in image_gen tool, new original bitmap.
+Final source: app/src/main/res/drawable-nodpi/gallery_wordmark.png
+Replaces the earlier open-album illustration at the user's request.
+Style reference: bold monochrome documentary-photography agency typography, inspired by the user's Magnum Photos reference; original CURTAYN / PHOTOS wording.
+Prompt: Create a finished bitmap UI gallery button asset for Curtayn. One perfectly flat solid matte-black SQUARE badge, crisp ivory-white very bold condensed grotesque uppercase CURTAYN centered prominently, smaller widely tracked uppercase PHOTOS below. Exact text CURTAYN / PHOTOS. Minimal authoritative editorial typography, classic documentary-photography archive identity, legible at 40 dp square. Tiny transparent outside margin; preserve alpha. No book, thumbnails, camera illustration, circle, bevel, texture, ornament, shadows, mockup scene or extra text. Do not spell MAGNUM or copy an external logo.
+Generated source: exec-0288563b-60e1-49bf-9b56-71e456f20c33.png
+
+Final material edit, built-in image_gen: preserve wording, typography, face-on square composition and transparency. Change only the material to matte black anodized metal, fine brushed micrograin, a few gentle scuffs, hairline worn graphite/nickel bevel, warm ivory slightly aged screen-print letters with tiny ink grain. Refined contrast at 40 dp, nearly flat. No screws, ornaments, thick frame, perspective, new words or damaged letters.
+Final generated source: exec-e12c363d-e831-4a2e-bc5e-67c2daf08da5.png
