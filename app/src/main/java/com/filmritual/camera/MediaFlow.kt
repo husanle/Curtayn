@@ -119,7 +119,7 @@ internal fun MediaShelf(app: MainActivity) {
                             }
                             Column(Modifier.weight(1f).padding(start = 16.dp)) {
                                 FilmText(medium.title, color = paper, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                                FilmText(medium.caption, color = muted, fontSize = 12.sp, lineHeight = 18.sp,
+                                if (medium == RecordingMedium.FILM) FilmText(medium.caption, color = muted, fontSize = 12.sp, lineHeight = 18.sp,
                                     modifier = Modifier.padding(top = 7.dp))
                                 FilmText("选择相机  →", color = brass, fontSize = 11.sp, modifier = Modifier.padding(top = 13.dp))
                             }
@@ -201,7 +201,7 @@ internal fun DirectShootingDeck(app: MainActivity) {
             }.padding(vertical = 7.dp)) {
                 FilmText(app.activeFilm.label + "  ▾", color = paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                FilmText(app.notice ?: if (app.busy) "正在保存…" else if (instant) "即显相纸 · 轻按拍摄" else "SD 卡 · 轻按拍摄", color = muted, fontSize = 10.sp)
+                (app.notice ?: if (app.busy) "正在保存…" else null)?.let { FilmText(it, color = muted, fontSize = 10.sp) }
             }
             LensBar(app)
             GalleryButton(app::openLast, enabled = !app.busy)
@@ -209,7 +209,7 @@ internal fun DirectShootingDeck(app: MainActivity) {
         HardwarePlate(app) { settings = true }
         Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             FilmText(if (instant) "即显" else "SD", color = brass, fontFamily = mono, fontSize = 10.sp)
-            FilmText("按住对焦，松手拍", color = muted, fontSize = 10.sp)
+
             FilmText((if (instant) app.instantFrames else app.directFrames).toString(), color = muted, fontFamily = mono, fontSize = 10.sp)
         }
     }

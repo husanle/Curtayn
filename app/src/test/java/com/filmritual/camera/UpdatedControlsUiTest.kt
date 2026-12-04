@@ -43,8 +43,5 @@ class UpdatedControlsUiTest {
                 File("build/update-ui/album-four-lenses.png").apply { parentFile?.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             } finally { bitmap.recycle() }
         }
-        val intent = galleryViewIntent(null)
-        assertEquals("image/*", intent.type)
-        assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
     }
 }

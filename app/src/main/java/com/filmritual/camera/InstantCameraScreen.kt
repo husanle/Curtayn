@@ -76,7 +76,7 @@ internal fun InstantShootingDeck(app: MainActivity) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(deck)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                TextButton({ choosing = true }, enabled = !app.busy) { FilmText(model.title + " ▾", fontSize = 13.sp, color = paper) }
+                TextButton({ choosing = true }, enabled = !app.busy) { FilmText(model.title + " ▾", fontSize = 13.sp, color = paper, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 DropdownMenu(choosing, { choosing = false }) {
                     InstantCamera.entries.forEach { camera ->
                         DropdownMenuItem(text = { FilmText(camera.title) }, onClick = { choosing = false; app.chooseInstantCamera(camera) })
@@ -90,7 +90,9 @@ internal fun InstantShootingDeck(app: MainActivity) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(enabled = !app.busy, role = Role.Button) { app.inspectFilm(app.activeFilm) }) {
                 FilmText(app.activeFilm.label + " ▾", fontSize = 12.sp, color = paper, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                FilmText(app.notice ?: if (app.busy) "正在出片…" else "拨动色彩环 · 点击选相纸", color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                (app.notice ?: if (app.busy) "正在出片…" else null)?.let {
+                    FilmText(it, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             FilmText(model.format.title + " · " + app.instantFrames, fontSize = 10.sp, color = brass)
         }

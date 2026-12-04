@@ -10,8 +10,8 @@ android {
         applicationId = "com.filmritual.camera.duo"
         minSdk = 30
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.4.0-duo.16"
+        versionCode = 30
+        versionName = "0.4.0-duo.17"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }

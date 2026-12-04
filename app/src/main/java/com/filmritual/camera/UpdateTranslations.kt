@@ -1,6 +1,15 @@
 package com.filmritual.camera
 
 internal val updateTranslations = mapOf(
+    "关闭" to "Close",
+    "照片" to "Photo",
+    "上一张" to "Previous",
+    "下一张" to "Next",
+    "相册暂时无法读取" to "Unable to read photos",
+    "正在读取照片…" to "Loading photos…",
+    "还没有照片" to "No photos yet",
+    "重试" to "Retry",
+    "曝光补偿" to "Exposure compensation",
     "关于" to "About",
     "配置" to "Setups",
     "在拍摄页保存，点这里直接进入" to "Save on the shooting screen; tap here to start",

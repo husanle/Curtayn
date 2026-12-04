@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
     internal val lookArrangement by lazy { LookArrangement(preferences) }
     internal val quickSetups by lazy { QuickSetupLibrary(preferences) }
     internal var hardwareShutterBlocked = true
-    private val volumeShutter by lazy { VolumeShutter({ entered && permitted && libraryReady && !hardwareShutterBlocked && window.decorView.hasWindowFocus() },
+    private val volumeShutter by lazy { VolumeShutter({ entered && permitted && libraryReady && !hardwareShutterBlocked && !albumOpen && window.decorView.hasWindowFocus() },
         { canShoot }, { preFocus() }, { shoot() }) }
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
         if (volumeShutter.handle(event)) true else super.onKeyDown(keyCode, event)
@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity() {
     var meteringMode by mutableStateOf(MeteringMode.WEIGHTED)
         private set
     var imprintStyle by mutableStateOf(ImprintStyle.OFF)
+        private set
+    var exposureBias by mutableStateOf(0f)
         private set
     var imprintTime by mutableStateOf(false)
         private set
@@ -248,6 +250,7 @@ class MainActivity : ComponentActivity() {
         brandLocked = preferences.getBoolean("brandLocked", true)
         independentAdvance = preferences.getString("advance", null)?.let { enumOr(it, Advance.NIKON) }
         dial = enumOr(preferences.getString("dial", null), DialStyle.BLACK)
+        exposureBias = normalizedExposureBias(preferences.getFloat("exposureBias", 0f))
         meteringMode = enumOr(preferences.getString("meteringMode", null), MeteringMode.WEIGHTED)
         imprintStyle = enumOr(preferences.getString("imprintStyle", null), ImprintStyle.OFF)
         if (!preferences.getBoolean("softDotImprintV2", false)) {
@@ -330,10 +333,17 @@ class MainActivity : ComponentActivity() {
 
     private fun connect() {
         if (!libraryReady || !entered || !permitted || pipeline != null) return
-        pipeline = CameraPipeline(this, this, preview, library::cube) { if (entered) camera = it }.also { cameraPipeline ->
+        pipeline = CameraPipeline(this, this, preview, library::cube) { update -> if (entered) {
+            camera = update
+            if (update.exposureRange.supported) {
+                val bounded = update.exposureRange.quantize(exposureBias)
+                if (kotlin.math.abs(bounded - exposureBias) > .0001f) storeExposureBias(bounded)
+            }
+        } }.also { cameraPipeline ->
             cameraPipeline.setFrontCamera(frontCamera)
             cameraPipeline.setFilm(currentRender())
             cameraPipeline.setMetering(meteringMode, meteringSpot)
+            cameraPipeline.setExposureBias(exposureBias)
             cameraPipeline.setCompatibleZoom(compatibleZoom)
             preview.doOnLayout { cameraPipeline.start() }
         }
@@ -357,6 +367,19 @@ class MainActivity : ComponentActivity() {
         notice = null
         pipeline?.switchTo(equivalent)
         pipeline?.setMetering(meteringMode, null)
+    }
+
+    private fun storeExposureBias(value: Float) {
+        exposureBias = value
+        preferences.edit().putFloat("exposureBias", value).apply()
+        pipeline?.setExposureBias(value)
+    }
+    fun changeExposureBias(value: Float) {
+        if (busy || !camera.ready || !camera.exposureRange.supported) return
+        val next = camera.exposureRange.quantize(value)
+        if (kotlin.math.abs(next - exposureBias) < .0001f) return
+        storeExposureBias(next)
+        feedback.exposureDetent(exposureDesign.pitch, haptics, audio)
     }
 
     fun chooseMetering(mode: MeteringMode) {
@@ -672,7 +695,7 @@ class MainActivity : ComponentActivity() {
             "brandLocked" to brandLocked.toString(), "metering" to meteringMode.name, "imprint" to imprintStyle.name,
             "imprintTime" to imprintTime.toString(), "imprintBrightness" to imprintBrightness.toString(),
             "imprintX" to imprintOffsetX.toString(), "imprintY" to imprintOffsetY.toString(),
-            "automatic" to autoAdvance.toString(), "edges" to filmEdges.toString(), "horizon" to horizonEnabled.toString(),
+            "ev" to exposureBias.toString(), "automatic" to autoAdvance.toString(), "edges" to filmEdges.toString(), "horizon" to horizonEnabled.toString(),
             "front" to frontCamera.toString(), "audio" to audio.toString(), "haptics" to haptics.toString(),
             "hapticStrength" to hapticStrength.toString(), "motion" to motionEnabled.toString())))
         notice = "配置已保存"
@@ -711,6 +734,7 @@ class MainActivity : ComponentActivity() {
         imprintBrightness = normalizedImprintBrightness(number("imprintBrightness", imprintBrightness))
         imprintOffsetX = normalizedImprintOffset(number("imprintX", imprintOffsetX))
         imprintOffsetY = normalizedImprintOffset(number("imprintY", imprintOffsetY))
+        storeExposureBias(normalizedExposureBias(number("ev", 0f)))
         filmEdges = flag("edges", filmEdges); horizonEnabled = flag("horizon", horizonEnabled)
         if (horizonEnabled) horizonSensor.start() else horizonSensor.stop()
         audio = flag("audio", audio); haptics = flag("haptics", haptics)
@@ -817,14 +841,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun openInstantLast() {
-        runCatching { startActivity(galleryViewIntent(instantSaved?.uri)) }
-            .onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
-    }
-    fun openLast() {
-        runCatching { startActivity(galleryViewIntent(saved?.uri)) }
-            .onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
-    }
+    var albumOpen by mutableStateOf(false)
+        private set
+    var albumStart by mutableStateOf<Uri?>(null)
+        private set
+    fun openInstantLast() { albumStart = instantSaved?.uri; albumOpen = true }
+    fun openLast() { albumStart = saved?.uri; albumOpen = true }
+    fun closeAlbum() { albumOpen = false; albumStart = null }
     fun openSource(film: Film) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(filmSource(film)))) }
     }

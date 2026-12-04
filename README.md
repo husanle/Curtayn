@@ -1,12 +1,15 @@
 # Curtayn Duo
 
-此分支 `feature/dual-camera-0.4.0` 基于 Curtayn `v0.3.9`，版本 `0.4.0-duo.16`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
+此分支 `feature/dual-camera-0.4.0` 基于 Curtayn `v0.3.9`，版本 `0.4.0-duo.17`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
 
 启动后先选记录介质：**胶片 / 拍立得 / SD 卡**，再选相机。胶片保留装卷与过片，拍立得和 SD 卡直接拍摄。数码路线提供 12 项相机／系列参考入口及品牌筛选。个人 LUT 包去除 6 个完全重复文件后，312 个预设全部内置；仍支持导入额外 CUBE、文件夹与 ZIP。胶片按真实品牌与胶卷归类，作者、冷暖和浓度保留为版本。照片保存到 `Pictures/Curtayn Duo`。
 
 [分支使用说明、素材与构建](DUO.md)。[Duo.15 Release 与 APK 下载](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.15)。本版增加哑黑金属质感的 CURTAYN / PHOTOS 字标相册按钮、音量键快门、滤镜收藏与排序、四组常用配置，以及 5207／5219／原有 M72。四镜头以内全部展开，预览重试保留最高 JPEG 请求。主流品牌的软件审查与真机限制见 [更新说明](docs/UPDATE-2026-12-04.md)。
 
 Duo.16 配置布局更新：拍摄页顶部直接保存，首页「配置」卡片复用现有相机、胶卷、相纸及 SD／CF 素材；详见 [配置说明](docs/CONFIGURATIONS.md)。上方 Release 链接为最近已发布的 Duo.15。
+
+
+Duo.17 增加真实相机曝光补偿拨盘：数字 −3～+3、按硬件能力卡点、声音与震感，与原有测光叠加，支持保存到配置。按具体机型区分机顶盘、后拨轮、明暗轮和新增辅助盘；[原厂资料与适配说明](app/src/main/assets/info/EXPOSURE-CONTROLS.txt)。保留原来的拍摄页排列、相机素材和拍立得色彩操作；小屏只处理边距及滚动溢出。相册改为 App 内浏览自己的照片，避免系统“打开方式”选择器。SD／拍立得去掉默认提示小字，忙碌和错误提示仍显示。本开发包尚未单独发布 Release。
 
 ---
 

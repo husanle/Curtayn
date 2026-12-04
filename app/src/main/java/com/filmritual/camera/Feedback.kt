@@ -68,6 +68,11 @@ class Feedback(context: Context) {
         if (haptics) pulse(Stroke.DETENT)
     }
 
+    fun exposureDetent(pitch: Float, haptics: Boolean, audio: Boolean) {
+        if (audio) play("exposure-detent", .74f, pitch, listOf(Click(0, 1740, .66), Click(3, 780, .33), Click(9, 390, .16)), 83)
+        if (haptics) pulse(Stroke.DETENT)
+    }
+
     fun exposed(shutter: Shutter, haptics: Boolean, audio: Boolean) {
         val reflex = shutter == Shutter.FM2 || shutter == Shutter.AE1 || shutter == Shutter.PENTAX
         if (haptics) pulse(if (reflex) Stroke.MIRROR else Stroke.CURTAIN)

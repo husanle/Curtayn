@@ -1,0 +1,23 @@
+{
+  "generated_by": "built-in image_gen",
+  "dated": "2026-12-05",
+  "prompts": {
+    "fuji": "Use case: product-mockup. Asset type: transparent mobile camera UI component, directly orthographic top view, square image. Primary request: redraw the actual physical appearance of a Fujifilm X100VI SILVER exposure compensation dial as an isolated camera part. One low flat circular dial with a lightly satin silver aluminum face and tiny straight vertical knurled teeth around its very narrow dark outside edge. Face is nearly flat, a plain broad surface leaving room for software engraved numbers near the outer face. Restrained real camera machining, slightly darker perimeter, very subtle radial machining, no concentric jewelry rings, no chrome glare, no deep dish, no center pushbutton. Low raking warm studio light from upper left, dark edge shadow visible within the part, perfectly round, precisely face-on without perspective or ellipse. The entire dial occupies 90% of square image. No labels, no numbers, no symbols, no logos, no surrounding camera body, no pointer, no background. Actual transparent background and no cast shadow outside silhouette.",
+    "rear": "Use case: product-mockup. Asset type: transparent mobile camera UI component, square. Primary request: isolated directly face-on Canon EOS 5D Mark II type rear quick control wheel. Real early DSLR hardware, an unusually WIDE black ribbed annular plastic rotating ring, 36 broad grippy straight scalloped ribs around circumference, recessed circular center black rubber button, small gap separating center button from rotating annulus. Ring broad enough for software drawing a scale. Black matte camera engineering polymer with slight satin rubbed edges, NOT glossy black chrome, no metal jewelry, no silver, no concentric machined circles. All viewed perpendicular with no tilt, circle centered occupying 90% square, soft upper left lighting reveals rib depth. Do not print text or SET or arrows or digits: these will be drawn natively and stay crisp. No surrounding camera, no rectangular body, no pointer. Actual transparent background, no cast shadow outside part.",
+    "black": "Use case: product-mockup. Asset type: isolated transparent native mobile camera UI component. Primary request: a directly orthographic top view of the Canon PowerShot G12 exposure compensation dial, as one complete perfectly round dark gray-black low flat dial, big uninterrupted matte charcoal face, a very narrow vertical straight-knurled black perimeter lip. Broad flat surface nearly reaching the edge to allow real digits to be drawn in software later. Early premium compact camera engineering, subtle scuffed satin black metal, soft delicate fine grain and tiny machined edge highlights. Absolutely no polished chrome, no silver, no glossy concentric rings, no deep recess, no center pushbutton. No digits, no letters, no symbols, no logos, no external pointer. Circle centered with 6 percent clear margin all around. Perpendicular face-on no ellipse no perspective, restrained diffuse light from upper left. No surrounding camera, no background and no cast shadow outside silhouette, actual transparent alpha background."
+  },
+  "outputs": {
+    "fuji": {
+      "source": "C:/Users/huqin/.codex/generated_images/01a203af-a510-75d1-a6d0-dd20f58fc556/exec-e799130a-1d4d-4dc3-840a-0d8810274e44.png",
+      "asset": "app/src/main/res/drawable-nodpi/exposure_flat_silver.png"
+    },
+    "rear": {
+      "source": "C:/Users/huqin/.codex/generated_images/01a203af-a510-75d1-a6d0-dd20f58fc556/exec-33ade26f-ed15-4d12-994f-676dc69d63cb.png",
+      "asset": "app/src/main/res/drawable-nodpi/exposure_rear_wheel.png"
+    },
+    "black": {
+      "source": "C:/Users/huqin/.codex/generated_images/01a203af-a510-75d1-a6d0-dd20f58fc556/exec-4b64d1c2-b183-4aac-b0d5-fbc33a494004.png",
+      "asset": "app/src/main/res/drawable-nodpi/exposure_flat_black.png"
+    }
+  }
+}

@@ -1,0 +1,138 @@
+package com.filmritual.camera
+
+import android.content.ContentUris
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.provider.MediaStore
+import android.util.Size
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+internal data class AlbumPhoto(val uri: Uri, val name: String)
+internal fun curtaynPhotoDirectory(context: Context): String = when (context.packageName) {
+    "com.filmritual.camera.duo" -> "Pictures/Curtayn Duo"
+    "com.filmritual.camera.cube", "org.codeaurora.snapcam" -> "Pictures/Curtayn CUBE"
+    else -> "Pictures/过片"
+}
+
+/** Android 10+ grants access to this app's own MediaStore images without a broad library permission. */
+internal fun readOwnAlbum(context: Context): List<AlbumPhoto> {
+    val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val result = mutableListOf<AlbumPhoto>()
+    context.contentResolver.query(images, arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME),
+        "${MediaStore.Images.Media.IS_PENDING} = 0 AND ${MediaStore.Images.Media.RELATIVE_PATH} = ?",
+        arrayOf(curtaynPhotoDirectory(context) + "/"),
+        "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC")?.use { cursor ->
+        val id = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+        val name = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+        while (cursor.moveToNext()) result += AlbumPhoto(ContentUris.withAppendedId(images, cursor.getLong(id)), cursor.getString(name).orEmpty())
+    }
+    return result
+}
+
+@Composable
+internal fun PhotoAlbum(start: Uri?, close: () -> Unit) {
+    val context = LocalContext.current
+    var photos by remember { mutableStateOf<List<AlbumPhoto>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var selected by remember(start) { mutableStateOf(start) }
+    LaunchedEffect(retry) {
+        failed = false
+        val result = withContext(Dispatchers.IO) { runCatching { readOwnAlbum(context) } }
+        photos = result.getOrElse { failed = true; emptyList() }
+    }
+    fun back() { if (selected != null) selected = null else close() }
+    Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        BackHandler(onBack = ::back)
+        Column(Modifier.fillMaxSize().background(Color(0xff101110)).safeDrawingPadding().padding(10.dp).testTag("photo-album")) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Control("相册", { selected = null })
+                Spacer(Modifier.weight(1f))
+                FilmText((photos?.size ?: 0).toString(), color = muted, fontSize = 12.sp)
+                Spacer(Modifier.width(10.dp))
+                Control("关闭", close)
+            }
+            val current = selected
+            if (current != null) {
+                AlbumImage(current, true, Modifier.weight(1f).fillMaxWidth())
+                val index = photos?.indexOfFirst { it.uri == current } ?: -1
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Control("上一张", { photos?.getOrNull(index - 1)?.let { selected = it.uri } }, enabled = index > 0)
+                    FilmText(if (index >= 0) "${index + 1} / ${photos?.size}" else "", color = muted, fontSize = 12.sp)
+                    Control("下一张", { photos?.getOrNull(index + 1)?.let { selected = it.uri } }, enabled = index >= 0 && index < (photos?.lastIndex ?: 0))
+                }
+            } else if (photos.isNullOrEmpty()) {
+                Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    FilmText(when { failed -> "相册暂时无法读取"; photos == null -> "正在读取照片…"; else -> "还没有照片" }, color = paper)
+                    if (failed) Control("重试", { photos = null; retry++ })
+                }
+            } else LazyVerticalGrid(GridCells.Adaptive(92.dp), Modifier.weight(1f).padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(photos.orEmpty(), key = { it.uri.toString() }) { photo ->
+                    Box(Modifier.aspectRatio(1f).clickable(role = Role.Button, onClickLabel = photo.name) { selected = photo.uri }) {
+                        AlbumImage(photo.uri, false, Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumImage(uri: Uri, full: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(null, uri, full) {
+        value = withContext(Dispatchers.IO) { runCatching {
+            if (!full) context.contentResolver.loadThumbnail(uri, Size(192, 192), null)
+            else ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                val scale = minOf(1f, 2304f / maxOf(info.size.width, info.size.height))
+                decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        }.getOrNull() }
+    }
+    var zoom by remember(uri) { mutableFloatStateOf(1f) }
+    var x by remember(uri) { mutableFloatStateOf(0f) }; var y by remember(uri) { mutableFloatStateOf(0f) }
+    Box(modifier.clipToBounds().background(Color(0xff20211e)).then(if (full) Modifier.pointerInput(uri) {
+        detectTransformGestures { _, pan, factor, _ ->
+            zoom = (zoom * factor).coerceIn(1f, 5f)
+            x = (x + pan.x).coerceIn(-size.width * (zoom - 1f) / 2, size.width * (zoom - 1f) / 2)
+            y = (y + pan.y).coerceIn(-size.height * (zoom - 1f) / 2, size.height * (zoom - 1f) / 2)
+        }
+    } else Modifier), contentAlignment = Alignment.Center) {
+        bitmap?.let { Image(it.asImageBitmap(), LocalTranslator.current("照片"), Modifier.fillMaxSize().graphicsLayer {
+            scaleX = zoom; scaleY = zoom; translationX = x; translationY = y; clip = true
+        }, contentScale = if (full) ContentScale.Fit else ContentScale.Crop) }
+    }
+}

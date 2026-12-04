@@ -73,8 +73,9 @@ fun CameraScreen(app: MainActivity) {
     }
     val scheme = darkColorScheme(primary = brass, onPrimary = ink, background = ink, onBackground = paper,
         surface = deck, onSurface = paper, outline = line, secondary = muted)
-    SideEffect { app.hardwareShutterBlocked = settings || info || original != null || app.picker != null ||
-        app.digitalPicker || app.importing || app.inputHelp != null || app.cubeToDelete != null }
+    val shutterBlocked = settings || info || original != null || app.picker != null ||
+        app.digitalPicker || app.importing || app.inputHelp != null || app.cubeToDelete != null || app.albumOpen
+    SideEffect { app.hardwareShutterBlocked = shutterBlocked }
     DisposableEffect(app) { onDispose { app.hardwareShutterBlocked = true } }
     val textures = rememberBodyTextures()
     MaterialTheme(colorScheme = scheme) {
@@ -87,7 +88,10 @@ fun CameraScreen(app: MainActivity) {
                         Modifier.size(34.dp).clip(shape).background(colorResource(R.color.curtayn_steel_background)))
                     Spacer(Modifier.width(9.dp))
                     FilmText(stringResource(R.string.app_name), Modifier.weight(1f), color = Color(0xffe0eaf0),
-                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .4.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 54.dp).coerceIn(200.dp, 300.dp)).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically) {
                     SaveQuickSetupControl(app)
                     Spacer(Modifier.width(5.dp))
                     Control("介质", app::returnToMedia, enabled = !app.busy)
@@ -95,22 +99,44 @@ fun CameraScreen(app: MainActivity) {
                     Control("设置", { settings = true }, selected = settings)
                     Spacer(Modifier.width(5.dp))
                     Control("关于", { info = true }, selected = info)
+                    }
                 }
-                Viewfinder(app, textures, Modifier.weight(1f))
-                when {
-                    app.picker != null -> FilmDeck(app) { original = it }
-                    app.digitalPicker -> DigitalLookDeck(app)
-                    app.medium == RecordingMedium.FILM -> ShootingDeck(app, textures)
-                    else -> DirectShootingDeck(app)
-                }
+                AdaptiveCameraWorkspace(app, textures, Modifier.weight(1f)) { original = it }
+
             }
         }
+        if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum)
         if (settings) SettingsDialog(app) { settings = false }
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
         ImportResultDialog(app)
         InputHelpDialog(app)
     DeleteCubeDialog(app)
+    }
+}
+
+/** Preserve the original portrait composition. Only constrain overflow on smaller displays. */
+@Composable
+private fun AdaptiveCameraWorkspace(app: MainActivity, textures: BodyTextures?, modifier: Modifier, original: (Film) -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth().testTag("camera-workspace")) {
+        val availableHeight = maxHeight
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Viewfinder(app, textures, Modifier.weight(1f).fillMaxWidth())
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = availableHeight * .66f)
+                .verticalScroll(rememberScrollState()).testTag("controls-scroll")) {
+                Box(Modifier.fillMaxWidth().testTag("shooting-controls")) {
+                    when {
+                        app.picker != null -> FilmDeck(app, original)
+                        app.digitalPicker -> DigitalLookDeck(app)
+                        app.medium == RecordingMedium.FILM -> ShootingDeck(app, textures)
+                        else -> DirectShootingDeck(app)
+                    }
+                }
+                if (app.picker == null && !app.digitalPicker) ExposureCompensationPanel(app.exposureBias,
+                    app.camera.exposureRange, app.exposureDesign, app.camera.ready && !app.busy &&
+                        app.camera.exposureRange.supported, app::changeExposureBias)
+            }
+        }
     }
 }
 
@@ -135,7 +161,7 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
             val bezel = Modifier.viewfinderBezel(app.bodyFinish, textures)
             Box(Modifier.size(opening + lip + rightLip, opening / aspect + topLip + bottomLip)
                 .then(bezel).padding(start = lip, top = topLip, end = rightLip, bottom = bottomLip)) {
-                Box(Modifier.fillMaxSize().then(if (instant) Modifier.testTag("instant-live-opening") else Modifier)
+                Box(Modifier.fillMaxSize().testTag("live-opening")
                     .clip(glass).background(Color(0xff070809))) {
                     AndroidView(factory = { app.preview }, modifier = Modifier.matchParentSize())
                     if (app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())

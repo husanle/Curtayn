@@ -98,7 +98,7 @@ class CameraPipeline(
         if (!closed && state.metering != status) show(state.copy(metering = status))
     }, { ev ->
         if (!closed && state.meteringEv != ev) show(state.copy(meteringEv = ev))
-    })
+    }, { range -> if (!closed && state.exposureRange != range) show(state.copy(exposureRange = range)) })
     @Volatile private var frameGeneration = -1
     @Volatile private var frameGoal = Long.MAX_VALUE
     private val frameNoticePending = AtomicBoolean(false)
@@ -257,6 +257,8 @@ class CameraPipeline(
         wait.watch(future)
         return true
     }
+
+    fun setExposureBias(value: Float) { if (!captureInProgress) metering.setBias(value) }
 
     fun setMetering(mode: MeteringMode, target: Pair<Float, Float>?) {
         metering.set(mode, target)
@@ -621,7 +623,7 @@ class CameraPipeline(
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Curtayn Duo")
+                put(MediaStore.Images.Media.RELATIVE_PATH, curtaynPhotoDirectory(context))
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
@@ -666,5 +668,5 @@ data class CameraState(val ready: Boolean = false, val current: Int? = null, val
     val metering: MeteringStatus = MeteringStatus.WAITING, val meteringEv: Float? = null,
     val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0,
     val frontCamera: Boolean = false, val canSwitchCamera: Boolean = false, val lensLabels: Map<Int, String> = emptyMap(),
-    val switching: Boolean = false, val lensNotice: String? = null, val visibility: CameraVisibility = CameraVisibility(), val lensEquivalents: Map<Int, Double> = emptyMap())
+    val switching: Boolean = false, val lensNotice: String? = null, val visibility: CameraVisibility = CameraVisibility(), val lensEquivalents: Map<Int, Double> = emptyMap(), val exposureRange: ExposureDialRange = ExposureDialRange())
 data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)
