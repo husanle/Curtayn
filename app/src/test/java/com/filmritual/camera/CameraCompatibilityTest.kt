@@ -30,16 +30,44 @@ class CameraCompatibilityTest {
         assertNull(cameraEquivalent(6f, 0f, Float.NaN, null, null, null, null))
     }
 
-    @Test fun physicalJpegSizesAndRegularResolutionAreRespected() {
+    @Test fun retriesKeepTheLargestExposedJpegAndNeverSilentlyDownscale() {
         val huge = Size(8192, 6144)
         val normal = Size(4000, 3000)
         val small = Size(1920, 1440)
         val offered = listOf(huge, normal, small)
-        assertEquals(offered, compatibleStillSizes(offered, null, LensCaptureProfile.FULL))
-        assertEquals(listOf(normal, small), compatibleStillSizes(offered, null, LensCaptureProfile.COMPATIBLE))
-        assertEquals(listOf(small), compatibleStillSizes(offered, setOf(small), LensCaptureProfile.FULL))
-        assertTrue(compatibleStillSizes(offered, emptySet(), LensCaptureProfile.COMPATIBLE).isEmpty())
-        assertTrue(compatibleStillSizes(listOf(huge), null, LensCaptureProfile.COMPATIBLE).isEmpty())
+        for (profile in LensCaptureProfile.entries) {
+            assertEquals(listOf(huge), compatibleStillSizes(offered, null, profile))
+            assertEquals(listOf(small), compatibleStillSizes(offered, setOf(small), profile))
+            assertTrue(compatibleStillSizes(offered, emptySet(), profile).isEmpty())
+            assertTrue(compatibleStillSizes(listOf(normal, small), setOf(huge, normal), profile).isEmpty())
+        }
+        assertTrue(jpegMeetsMaximum(Size(6144, 8192), huge))
+        assertFalse(jpegMeetsMaximum(normal, huge))
+        assertFalse(jpegMeetsMaximum(Size(-1, -1), null))
+        assertFalse(jpegMeetsMaximum(Size(0, 0), small))
+    }
+
+    @Test fun differentHardwareWithTheSameRoundedFocalRemainsSelectable() {
+        val a = CameraPath("vendor-tele-a", null, 70.1, 12f)
+        val b = CameraPath("vendor-tele-b", null, 70.4, 12.1f)
+        val result = lensPaths(listOf(primary, wide, a, b))
+        assertEquals(4, result.size)
+        assertEquals(setOf(primary, wide, a, b), result.values.flatten().toSet())
+        val duplicateKey = result.entries.single { it.value == listOf(b) }.key
+        assertTrue(duplicateKey < 0)
+        val equivalents = result.mapValues { it.value.first().equivalent }
+        assertTrue(duplicateKey in compatibleFocals(24.0, .5f, 4f, result.keys, equivalents))
+        assertTrue(nativeLensLabels(result.keys, 24, equivalents = equivalents).getValue(duplicateKey).startsWith("长焦"))
+    }
+
+    @Test fun logicalAliasCannotHideMultipleSimilarPhysicalModules() {
+        val logical = CameraPath("0", null, 24.0, 6f)
+        val main = CameraPath("0", "main-physical", 24.0, 6f)
+        val macro = CameraPath("0", "macro-physical", 24.4, 6f)
+        val paths = lensPaths(listOf(logical, main, macro, wide))
+        assertEquals(3, paths.size)
+        assertTrue(paths.values.any { logical in it && main in it })
+        assertTrue(paths.values.any { macro in it && main !in it })
     }
 
     @Test fun physicalOnlyIdsStaySelectableAndRealHardwareAliasesDoNotDuplicate() {

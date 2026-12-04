@@ -19,7 +19,12 @@ data class Film(
     val look: FilmLook? = null,
     val productCode: String? = null
 ) {
-    val badge get() = if (upstream != null) "Film-Luts" else "自制近似"
+    val badge get() = when {
+        upstream?.startsWith("spectral-film-lut/") == true -> "开源光谱模拟"
+        upstream?.startsWith("user-provided/") == true -> "本地风格"
+        upstream != null -> "Film-Luts"
+        else -> "自制近似"
+    }
     val monochrome get() = type.startsWith("黑白")
     val hasPerforations get() = format.startsWith("135")
 
@@ -148,24 +153,33 @@ fun lensPaths(paths: List<CameraPath>): Map<Int, List<CameraPath>> {
         return sameId && similarView && similarFocal
     }
     val groups = mutableListOf<MutableList<CameraPath>>()
-    for (path in paths.filter { it.equivalent.isFinite() && it.equivalent > 0 }.sortedBy { it.equivalent }) {
+    for (path in paths.filter { it.equivalent.isFinite() && it.equivalent > 0 }.sortedWith(compareBy<CameraPath> { it.equivalent }.thenBy { it.physical ?: it.parent })) {
         val last = groups.lastOrNull { group -> group.any { existing ->
             sameHardware(existing, path)
         } } ?: groups.lastOrNull()
         if (last != null && last.any { existing ->
             val sameHardware = sameHardware(existing, path)
-            val sameReading = existing.equivalent.roundToInt() == path.equivalent.roundToInt()
             val sameParent = existing.parent == path.parent && (existing.physical == null) != (path.physical == null)
-            val close = path.equivalent - existing.equivalent <= maxOf(1.0, existing.equivalent * .075)
-            sameHardware || sameReading || (sameParent && close)
+            val close = kotlin.math.abs(path.equivalent - existing.equivalent) <= maxOf(1.0, existing.equivalent * .075)
+            val focalMatches = !path.focal.isFinite() || !existing.focal.isFinite() ||
+                kotlin.math.abs(path.focal - existing.focal) <= maxOf(.1f, existing.focal * .05f)
+            val pairedId = existing.physical ?: path.physical
+            val otherPhysical = last.any { it.parent == path.parent && it.physical != null && it.physical != pairedId }
+            sameHardware || (sameParent && close && focalMatches && !otherPhysical)
         }) {
             last.add(path)
         } else {
             groups.add(mutableListOf(path))
         }
     }
-    return groups.associate { group ->
-        val ordered = group.sortedBy { it.physical != null }
-        ordered.first().equivalent.roundToInt() to ordered
+    val result = linkedMapOf<Int, List<CameraPath>>()
+    for (group in groups) {
+        val ordered = group.sortedWith(compareBy<CameraPath> { it.physical != null }.thenBy { it.parent }.thenBy { it.physical.orEmpty() })
+        val rounded = ordered.first().equivalent.roundToInt()
+        // Negative values are opaque IDs for distinct modules with the same rounded field of view.
+        // The real equivalent focal length stays on CameraPath and is never fabricated.
+        val key = if (rounded > 0 && rounded !in result) rounded else generateSequence(-1) { it - 1 }.first { it !in result }
+        result[key] = ordered
     }
+    return result
 }

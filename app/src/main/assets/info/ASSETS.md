@@ -36,3 +36,10 @@ Duo.6 新增五张即显机身透明图，由内置 ImageGen 参照实机独立�
 - 柯达 `400TX`、`TP` 与 `P3200TMZ` 核对 Kodak Professional Catalog L-9。彩色 `KR`、`KL`、`EB`、`GB` 查 F-507。历史版 `C`、`CX` 核对包装实拍。 [Kodak L-9](https://filmcolors.org/wp-content/uploads/2025/11/2003KodakProfessionalCatalog_L9.pdf) · [Kodak F-507](https://125px.com/docs/unsorted/kodak/f507ckic.pdf) · [Kodacolor II](https://commons.wikimedia.org/wiki/File:Kodacolor_II_Film.jpg) · [Kodacolor-X](https://commons.wikimedia.org/wiki/File:Kodacolor-X_35mm_Film_Cassette_%26_Box.jpg)
 
 型号代码保存在 TSV 的 `product_code` 列。边缘位置按应用的模拟扫描布局绘制，帧号由应用的装卷和拍摄计数生成。 [胶卷目录](app/src/main/assets/films/catalog.tsv)
+
+
+## December 2026 additions
+
+- Open antique album icon: original built-in ImageGen artwork. Prompt and provenance: ALBUM-ICON.txt.
+- Kodak 5207 / 5219 style LUTs: generated from Jan Lohse spectral_film_lut, MIT, revision 6b3d4e1f5c86707ee5b2bfaeec0f95a0506bd21b. Source: https://github.com/JanLohse/spectral_film_lut. Full MIT text: SPECTRAL-FILM-LUT-LICENSE.txt; export recipe and hashes: SPECTRAL-FILM-LUT-MANIFEST.json. sRGB input/output, 33³, Kodak 2383 print, Simple Matrix upsampling. These are simulations, not Kodak official profiles. Reuses existing independently generated 250D/500T cartridge artwork.
+- M72: original user-provided GLOAM preset by PennL1, copied without changing its curve. No open-source claim. Existing SD preset remains available.

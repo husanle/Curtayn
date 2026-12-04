@@ -125,6 +125,7 @@ internal fun MediaShelf(app: MainActivity) {
                             }
                         }
                     }
+                    item { QuickSetupSlots(app) }
                 }
             } else {
                 val medium = selected!!
@@ -169,7 +170,7 @@ internal fun MediaShelf(app: MainActivity) {
                     }
                 }
             }
-            FilmText(if (app.libraryReady) "独立分支 · 与 Curtayn 原版并存" else app.notice ?: "正在准备相机资料…", color = muted,
+            FilmText(if (app.libraryReady) app.notice ?: "独立分支 · 与 Curtayn 原版并存" else app.notice ?: "正在准备相机资料…", color = muted,
                 fontSize = 10.sp, modifier = Modifier.padding(vertical = 12.dp))
         }
         if (info) InfoDialog(app) { info = false }
@@ -203,10 +204,7 @@ internal fun DirectShootingDeck(app: MainActivity) {
                 FilmText(app.notice ?: if (app.busy) "正在保存…" else if (instant) "即显相纸 · 轻按拍摄" else "SD 卡 · 轻按拍摄", color = muted, fontSize = 10.sp)
             }
             LensBar(app)
-            TextButton(app::openLast, enabled = app.saved != null, contentPadding = PaddingValues(5.dp)) {
-                app.saved?.thumb?.let { Image(it.asImageBitmap(), app.text("最近一张"), Modifier.size(35.dp).clip(shape), contentScale = ContentScale.Crop) }
-                    ?: FilmText("相册", color = muted, fontSize = 11.sp)
-            }
+            GalleryButton(app::openLast, enabled = !app.busy)
         }
         HardwarePlate(app) { settings = true }
         Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -260,7 +258,7 @@ internal fun DigitalLookDeck(app: MainActivity) {
         2 -> app.looks.filter { it.imported }
         else -> app.looks.toList()
     }
-    val shown = scoped.filter { (it.film.label + " " + it.film.brand + " " + it.group).contains(query, true) }
+    val shown = app.lookArrangement.sort(scoped.filter { (it.film.label + " " + it.film.brand + " " + it.group).contains(query, true) }) { it.film.key }
     Column(Modifier.fillMaxWidth().clip(shape).background(deck).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilmText("色彩模式", color = paper, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -273,6 +271,7 @@ internal fun DigitalLookDeck(app: MainActivity) {
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 7.dp), singleLine = true,
             label = { FilmText("搜索风格或版本", fontSize = 11.sp) })
+        LookOrganizationControls(app.lookArrangement, scoped.map(LutPreset::film))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(shown.groupBy { it.film.brand + " / " + it.group }.entries.toList(), key = { it.key }) { group ->
                 val active = group.value.any { it.film == app.digitalFilm }
@@ -283,6 +282,7 @@ internal fun DigitalLookDeck(app: MainActivity) {
                     }.padding(11.dp)) {
                     FilmText(first.film.label, color = if (active) brass else paper, fontSize = 13.sp, maxLines = 2)
                     FilmText(first.film.brand, color = muted, fontSize = 10.sp)
+                    LookStar(app.lookArrangement, first.film.key)
                     if (group.value.size == 1 && first.imported) DeleteCubeChip(app, first.film)
                     FilmText(if (first.needsAdapter) "待适配 · 点击说明" else if (first.phoneAsset != null) "手机适配" else if (group.value.size > 1) "${group.value.size} 个版本" else if (first.imported) "我的导入" else "本地预设",
                         color = muted, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
@@ -306,6 +306,7 @@ internal fun DigitalLookDeck(app: MainActivity) {
                             TextButton({ versions = null; app.chooseDigitalLook(preset) }, Modifier.weight(1f)) {
                                 Column { FilmText(preset.film.label, color = paper); FilmText(preset.input, color = muted, fontSize = 10.sp) }
                             }
+                            LookStar(app.lookArrangement, preset.film.key)
                             if (preset.imported) DeleteCubeChip(app, preset.film)
                         }
                     }
@@ -361,6 +362,7 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
     Dialog(dismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 650.dp).clip(shape).background(deck).padding(18.dp).verticalScroll(rememberScrollState())) {
             FilmText("风格设置", color = paper, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            SaveQuickSetupControl(app)
             if (app.medium == RecordingMedium.SD) {
                 FilmText("风格强度", color = muted, modifier = Modifier.padding(top = 12.dp))
                 Slider(app.digitalStrength, app::changeDigitalStrength, valueRange = 0f..1f, enabled = !app.busy)

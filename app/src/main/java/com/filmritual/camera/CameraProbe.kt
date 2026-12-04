@@ -15,12 +15,16 @@ internal enum class CameraProbeResult(val title: String) {
     CANDIDATE("发现副摄候选，可以点击测试"), SELECTED("已选副摄候选，请确认画面视角")
 }
 internal fun cameraWideCandidate(camera: CameraState): Int? {
-    val main = camera.visibility.mainFocal?.takeIf { it > 0 && !camera.visibility.front } ?: return null
-    return camera.available.filter { it > 0 && it <= main * .83 }.minOrNull()
+    val main = camera.visibility.mainFocal?.takeIf { !camera.visibility.front && (camera.lensEquivalents[it] ?: it.toDouble()) > 0 } ?: return null
+    val mainView = camera.lensEquivalents[main] ?: main.toDouble()
+    return camera.available.filter { (camera.lensEquivalents[it] ?: it.toDouble()).let { view -> view > 0 && view <= mainView * .83 } }
+        .minByOrNull { camera.lensEquivalents[it] ?: it.toDouble() }
 }
 internal fun cameraTeleCandidate(camera: CameraState): Int? {
-    val main = camera.visibility.mainFocal?.takeIf { it > 0 && !camera.visibility.front } ?: return null
-    return camera.available.filter { it >= main * 1.4 }.minOrNull()
+    val main = camera.visibility.mainFocal?.takeIf { !camera.visibility.front && (camera.lensEquivalents[it] ?: it.toDouble()) > 0 } ?: return null
+    val mainView = camera.lensEquivalents[main] ?: main.toDouble()
+    return camera.available.filter { (camera.lensEquivalents[it] ?: it.toDouble()) >= mainView * 1.4 }
+        .minByOrNull { camera.lensEquivalents[it] ?: it.toDouble() }
 }
 internal fun cameraProbeResult(camera: CameraState): CameraProbeResult {
     if (!camera.visibility.scanned) return CameraProbeResult.WAITING
@@ -43,7 +47,7 @@ internal fun cameraFullReport(context: Context, camera: CameraState, compatibleZ
         cameraShortReport(camera, context.packageName) + "\n" +
         Build.MANUFACTURER + " " + Build.MODEL + "\nAndroid " + Build.VERSION.RELEASE + " / " + Build.DISPLAY + "\n" +
         "preferredMode=${if (compatibleZoom) "logical" else "direct"} ready=${camera.ready} switching=${camera.switching}\n" +
-        "current=${camera.current} available=${camera.available.sorted()} main=${camera.visibility.mainFocal}\n" +
+        "current=${camera.current} available=${camera.available.sorted()} main=${camera.visibility.mainFocal} views=${camera.lensEquivalents}\n" +
         camera.diagnostics + "\n\nA discovered candidate is not proof that its preview or JPEG uses the intended sensor. " +
         "Please compare the actual field of view. No photos or location data are included."
 

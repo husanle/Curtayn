@@ -43,3 +43,6 @@ kentmere-400	PAN 400	Kentmere	黑白负片	400	135 卷壳	films/tiles/kentmere-4
 fomapan-200-creative	200 Creative	Fomapan	黑白负片	200	135 卷壳	films/tiles/fomapan-200-creative.webp	films/photos/commons-used-135.webp	Petar Milošević · CC BY-SA 4.0	https://commons.wikimedia.org/wiki/File:Used_135_film_cartridges.jpg		0,1.22,.024,0,.047	
 fomapan-400-action	400 Action	Fomapan	黑白负片	400	135 卷壳	films/tiles/fomapan-400-action.webp	films/photos/commons-used-135.webp	Petar Milošević · CC BY-SA 4.0	https://commons.wikimedia.org/wiki/File:Used_135_film_cartridges.jpg		0,1.29,.046,0,-.025	
 fomapan-100-classic	100 Classic	Fomapan	黑白负片	100	135 · 厂商资料			Foma Bohemia · 厂商资料	https://www.foma.cz/produkty-fomapan-100-classic-detail-143		0,1.13,.013,0,.016	
+kodak-5207-open	VISION3 250D / 5207	Kodak	彩色电影负片	250	135 卷壳	films/tiles/kodak-5207-open.png		Jan Lohse · MIT；已有独立重绘卷壳	https://github.com/JanLohse/spectral_film_lut	spectral-film-lut/kodak5207		5207
+kodak-5219-open	VISION3 500T / 5219	Kodak	彩色电影负片	500	135 卷壳	films/tiles/kodak-5219-open.png		Jan Lohse · MIT；已有独立重绘卷壳	https://github.com/JanLohse/spectral_film_lut	spectral-film-lut/kodak5219		5219
+m72-original	M72	独立风格	创意色彩	100	风格预设			PennL1 · 用户提供的 GLOAM 原有 M72；不声明为开源		user-provided/m72		

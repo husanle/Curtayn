@@ -101,17 +101,7 @@ internal fun InstantShootingDeck(app: MainActivity) {
 
 @Composable
 private fun InstantLastPhoto(app: MainActivity) {
-    val saved = app.instantSaved
-    var released by remember(saved?.uri) { mutableStateOf(false) }
-    LaunchedEffect(saved?.uri) { released = saved != null }
-    val progress by animateFloatAsState(if (released) 1f else 0f, tween(900), label = "instant print")
-    Box(Modifier.size(45.dp, 48.dp).clip(shape), contentAlignment = Alignment.Center) {
-        saved?.let { frame ->
-            Image(frame.thumb.asImageBitmap(), app.text("查看相片"), Modifier.fillMaxSize()
-                .graphicsLayer { translationY = (1 - progress) * size.height; alpha = progress }
-                .clickable(role = Role.Button, onClick = app::openInstantLast), contentScale = ContentScale.Fit)
-        } ?: FilmText(if (app.busy) "正在出片…" else "相册", color = muted, fontSize = 11.sp)
-    }
+    GalleryButton(app::openInstantLast, enabled = !app.busy)
 }
 
 @Composable

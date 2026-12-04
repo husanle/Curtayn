@@ -1,0 +1,5 @@
+Curtayn open album icon — 2026-12-04
+Generated with the built-in image_gen tool, using the user supplied image as a shape/style reference.
+Final source: app/src/main/res/drawable-nodpi/album_open.png
+The selected asset shows an open aged-paper photo album with four empty photo mounts; it replaces the rejected closed-cover design.
+Prompt: Create an original open antique photo album viewed from above, two facing warm ivory and parchment-yellow pages, dark central binding, worn brown leather edges, two empty rectangular photo areas per page held by dark triangular photo corners. Readable at 40–48 dp; wide 1.45:1 silhouette. Transparent background. No text, watermarks, logos, mountain photos, cover-facing book, metal frame or platform.

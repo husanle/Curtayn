@@ -109,6 +109,7 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
                 InfoSection("本地 CUBE", "支持 CUBE 多选、文件夹和 ZIP。LUT 在本机解析，Log 或专用基底需另行适配。卸载会清除导入库，请保留原文件。")
                 FilmText("胶卷素材保留原有真实参考；数码与即显控制区为独立生成的参考外观。", color = muted, fontSize = 12.sp)
                 FilmText("机型为独立重绘参考外观，快门声为合成设计。", color = muted, fontSize = 12.sp)
+                InfoSection("拍摄快捷操作", "音量键松开拍一张；M 手动过片需先拨杆。滤镜可标星，按常用或自定义排序。拍摄设置可保存四组配置，在介质页直达。")
                 InfoSection("测光说明", "平均：全画面；中央权重：偏重中央；点测光：点击取景窗选点；高光权重：持续寻找亮部并优先测量。")
                 FilmText("点击右下测光符号切换模式。点测光可分别点击亮处和暗处，等待 EV 稳定后拍摄。", color = muted, fontSize = 12.sp)
                 FilmText("点测光每次点选计算一次曝光补偿，重新构图后再点选。中央权重和高光权重持续检测画面变化。", color = muted, fontSize = 12.sp)
@@ -152,7 +153,7 @@ private fun InfoSection(title: String, body: String) {
 private fun CreditsDialog(app: MainActivity, dismiss: () -> Unit) {
     val content by produceState("") {
         value = withContext(Dispatchers.IO) {
-            (listOf("info/LICENSE", "info/NOTICE.md", "info/ASSETS.md") +
+            (listOf("info/LICENSE", "info/NOTICE.md", "info/ASSETS.md", "info/ALBUM-ICON.txt", "info/SPECTRAL-FILM-LUT-LICENSE.txt") +
                 app.assets.list("licenses").orEmpty().map { "licenses/$it" }).joinToString("\n\n") { file ->
                 file + "\n\n" + app.assets.open(file).bufferedReader().use { it.readText() }
             }

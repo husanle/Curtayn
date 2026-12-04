@@ -35,6 +35,15 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("film-ritual", MODE_PRIVATE) }
+    internal val lookArrangement by lazy { LookArrangement(preferences) }
+    internal val quickSetups by lazy { QuickSetupLibrary(preferences) }
+    internal var hardwareShutterBlocked = true
+    private val volumeShutter by lazy { VolumeShutter({ entered && permitted && libraryReady && !hardwareShutterBlocked && window.decorView.hasWindowFocus() },
+        { canShoot }, { preFocus() }, { shoot() }) }
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        if (volumeShutter.handle(event)) true else super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        if (volumeShutter.handle(event)) true else super.onKeyUp(keyCode, event)
     lateinit var preview: PreviewView
         private set
     private var pipeline: CameraPipeline? = null
@@ -180,7 +189,7 @@ class MainActivity : ComponentActivity() {
     fun filmGroupLabel(film: Film) = filmStock(film)?.label ?: film.label
     fun filmSource(film: Film) = film.source.ifBlank { filmStock(film)?.source.orEmpty() }
     fun filmVariantLabel(film: Film): String {
-        val preset = metadata(film) ?: return text("原有预设") + " · " + film.label
+        val preset = metadata(film) ?: return text(if (film.upstream?.startsWith("spectral-film-lut/") == true || film.upstream?.startsWith("user-provided/") == true) film.badge else "原有预设") + " · " + film.label
         return listOf(preset.curator.ifBlank { if (preset.imported) text("我的导入") else text("本地预设") },
             preset.group, film.label, preset.variant.takeUnless { it == "原文件版本" || film.label.contains(it, true) }.orEmpty())
             .filter(String::isNotBlank).distinct().joinToString(" · ")
@@ -338,7 +347,7 @@ class MainActivity : ComponentActivity() {
         if (motionEnabled) motion.start()
         if (horizonEnabled) horizonSensor.start()
     }
-    override fun onPause() { feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
+    override fun onPause() { volumeShutter.reset(); feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
     override fun onDestroy() { pipeline?.close(); feedback.close(); super.onDestroy() }
 
     fun chooseLens(equivalent: Int) {
@@ -631,15 +640,95 @@ class MainActivity : ComponentActivity() {
                 }
             }
             result.onSuccess {
+                lookArrangement.used(render.film.key)
                 saved = it
                 if (captureMedium == RecordingMedium.INSTANT) instantSaved = it
                 notice = "${it.width} × ${it.height}"
-            }.onFailure { notice = "保存失败，可重拍" }
+            }.onFailure { error -> notice = if (error is MaximumResolutionException) "该镜头未返回最高分辨率，请重试" else "保存失败，可重拍" }
         }) ?: false
         if (!accepted) {
             if (captureMedium == RecordingMedium.FILM) roll = roll.complete(false) else directBusy = false
             notice = "保存失败，可重拍"
         }
+    }
+
+    internal fun quickSetupSummary(setup: QuickSetup): String {
+        val look = (catalog + looks.map(LutPreset::film)).firstOrNull { it.key == library.resolveKey(setup.filmKey) }?.label ?: "滤镜已删除"
+        val model = when (setup.medium) {
+            RecordingMedium.FILM -> enumOr(setup.model, Shutter.FM2).title
+            RecordingMedium.INSTANT -> enumOr(setup.model, InstantCamera.MINI90).title
+            RecordingMedium.SD -> enumOr(setup.model, DigitalCamera.GR3).shortTitle
+        }
+        return model + " · " + look
+    }
+    internal fun saveQuickSetup(index: Int, name: String) {
+        if (!libraryReady || busy) return
+        quickSetups.save(index, QuickSetup(name, medium, when (medium) {
+            RecordingMedium.FILM -> shutter.name; RecordingMedium.INSTANT -> instantCamera.name; RecordingMedium.SD -> digitalCamera.name
+        }, activeFilm.key, mapOf("iso" to filmIso.toString(), "strength" to digitalStrength.toString(), "grain" to digitalGrain.toString(),
+            "shutter" to shutter.name, "dial" to dial.name, "finder" to finder.name, "advance" to advance.name,
+            "brandLocked" to brandLocked.toString(), "metering" to meteringMode.name, "imprint" to imprintStyle.name,
+            "imprintTime" to imprintTime.toString(), "imprintBrightness" to imprintBrightness.toString(),
+            "imprintX" to imprintOffsetX.toString(), "imprintY" to imprintOffsetY.toString(),
+            "automatic" to autoAdvance.toString(), "edges" to filmEdges.toString(), "horizon" to horizonEnabled.toString(),
+            "front" to frontCamera.toString(), "audio" to audio.toString(), "haptics" to haptics.toString(),
+            "hapticStrength" to hapticStrength.toString(), "motion" to motionEnabled.toString())))
+        notice = "已保存常用配置"
+    }
+    internal fun loadQuickSetup(index: Int) {
+        val setup = quickSetups.slots.getOrNull(index) ?: return
+        if (!libraryReady || busy) return
+        val chosen = (catalog + looks.map(LutPreset::film)).firstOrNull { it.key == library.resolveKey(setup.filmKey) }
+        if (chosen == null || metadata(chosen)?.needsAdapter == true) { notice = "配置中的滤镜不可用，请重新保存"; return }
+        val fields = setup.settings
+        fun number(key: String, fallback: Float) = fields[key]?.toFloatOrNull()?.takeIf(Float::isFinite) ?: fallback
+        fun flag(key: String, fallback: Boolean) = fields[key]?.toBooleanStrictOrNull() ?: fallback
+        shutter = enumOr(fields["shutter"], shutter)
+        dial = enumOr(fields["dial"], dial)
+        brandLocked = flag("brandLocked", brandLocked)
+        independentFinder = enumOr(fields["finder"], finder)
+        independentAdvance = enumOr(fields["advance"], advance)
+        val previousAdvanceMode = autoAdvance
+        autoAdvance = flag("automatic", autoAdvance)
+        enterCamera(setup.medium, model = if (setup.medium == RecordingMedium.SD) enumOr(setup.model, DigitalCamera.GR3) else null,
+            filmBody = if (setup.medium == RecordingMedium.FILM) enumOr(setup.model, Shutter.FM2) else null,
+            instantModel = if (setup.medium == RecordingMedium.INSTANT) enumOr(setup.model, InstantCamera.MINI90) else null)
+        when (setup.medium) {
+            RecordingMedium.FILM -> roll = if (roll.film.key == chosen.key) {
+                if (previousAdvanceMode != autoAdvance) roll.switchAdvanceMode(autoAdvance) else roll.forAdvanceMode(autoAdvance)
+            } else Roll(chosen).forAdvanceMode(autoAdvance)
+            RecordingMedium.INSTANT -> { if (instantFilm.key != chosen.key) instantFrames = 0; instantFilm = chosen }
+            RecordingMedium.SD -> digitalFilm = chosen
+        }
+        filmIso = number("iso", chosen.iso.toFloat()).toInt().coerceIn(25, 3200)
+        digitalStrength = number("strength", digitalStrength).coerceIn(0f, 1f)
+        digitalGrain = number("grain", digitalGrain).coerceIn(0f, 1f)
+        meteringMode = enumOr(fields["metering"], meteringMode)
+        imprintStyle = enumOr(fields["imprint"], imprintStyle)
+        imprintTime = flag("imprintTime", imprintTime)
+        imprintBrightness = normalizedImprintBrightness(number("imprintBrightness", imprintBrightness))
+        imprintOffsetX = normalizedImprintOffset(number("imprintX", imprintOffsetX))
+        imprintOffsetY = normalizedImprintOffset(number("imprintY", imprintOffsetY))
+        filmEdges = flag("edges", filmEdges); horizonEnabled = flag("horizon", horizonEnabled)
+        if (horizonEnabled) horizonSensor.start() else horizonSensor.stop()
+        audio = flag("audio", audio); haptics = flag("haptics", haptics)
+        hapticStrength = number("hapticStrength", hapticStrength).coerceIn(.35f, 1f); feedback.intensity = hapticStrength
+        motionEnabled = flag("motion", motionEnabled)
+        if (motionEnabled) motion.start() else { motion.stop(); shaky = false }
+        val front = flag("front", false)
+        if (pipeline?.setFrontCamera(front) == true) frontCamera = front
+        preferences.edit().putString("shutter", shutter.name).putString("dial", dial.name).putBoolean("brandLocked", brandLocked)
+            .putString("finder", finder.name).putString("advance", advance.name).putBoolean("autoAdvance", autoAdvance)
+            .putFloat("digitalStrength", digitalStrength).putFloat("digitalGrain", digitalGrain)
+            .putString("digitalLook-${digitalCamera.name}", digitalFilm?.key).putString("instantFilm", instantFilm.key)
+            .putString("instantLook-${instantCamera.name}", instantFilm.key).putInt("instantFrames", instantFrames)
+            .putString("meteringMode", meteringMode.name).putString("imprintStyle", imprintStyle.name)
+            .putBoolean("imprintTime", imprintTime).putFloat("imprintBrightness", imprintBrightness)
+            .putFloat("imprintOffsetX", imprintOffsetX).putFloat("imprintOffsetY", imprintOffsetY)
+            .putBoolean("filmEdges", filmEdges).putBoolean("horizonEnabled", horizonEnabled)
+            .putBoolean("audio", audio).putBoolean("haptics", haptics).putFloat("hapticStrength", hapticStrength).putBoolean("motion", motionEnabled).apply()
+        storeRoll(); pipeline?.setMetering(meteringMode, null); previewFilm()
+        notice = null
     }
 
     fun enterCamera(value: RecordingMedium, model: DigitalCamera? = null, filmBody: Shutter? = null, instantModel: InstantCamera? = null) {
@@ -727,14 +816,12 @@ class MainActivity : ComponentActivity() {
     }
 
     fun openInstantLast() {
-        val image = instantSaved ?: return
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(image.uri, "image/jpeg")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
+        runCatching { startActivity(galleryViewIntent(instantSaved?.uri)) }
+            .onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
     }
     fun openLast() {
-        val image = saved ?: return
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(image.uri, "image/jpeg")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
+        runCatching { startActivity(galleryViewIntent(saved?.uri)) }
+            .onFailure { notice = "请在系统相册的 Curtayn Duo 中查看。" }
     }
     fun openSource(film: Film) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(filmSource(film)))) }

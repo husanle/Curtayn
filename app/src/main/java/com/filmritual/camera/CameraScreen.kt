@@ -73,6 +73,9 @@ fun CameraScreen(app: MainActivity) {
     }
     val scheme = darkColorScheme(primary = brass, onPrimary = ink, background = ink, onBackground = paper,
         surface = deck, onSurface = paper, outline = line, secondary = muted)
+    SideEffect { app.hardwareShutterBlocked = settings || info || original != null || app.picker != null ||
+        app.digitalPicker || app.importing || app.inputHelp != null || app.cubeToDelete != null }
+    DisposableEffect(app) { onDispose { app.hardwareShutterBlocked = true } }
     val textures = rememberBodyTextures()
     MaterialTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(ink)) {
@@ -253,19 +256,21 @@ private fun FinderOverlay(finder: Finder, exposure: Exposure, focus: Offset?, sp
 }
 
 @Composable
-internal fun LensBar(app: MainActivity) {
-    val focalLengths = app.camera.available.sorted()
-    val enabled = !app.busy
-    if (focalLengths.size > 3) {
+internal fun LensBar(app: MainActivity) = LensBar(app.camera, !app.busy, app::chooseLens, app::text)
+
+@Composable
+internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> Unit, text: (String) -> String = { it }) {
+    val focalLengths = camera.available.sortedBy { camera.lensEquivalents[it] ?: it.toDouble() }
+    if (focalLengths.size > 4) {
         var choosing by remember { mutableStateOf(false) }
         Box {
-            Control(app.text(app.camera.lensLabel()) + " ▾",
-                { choosing = true }, selected = app.camera.current != null, enabled = enabled)
+            Control(text(camera.lensLabel()) + " ▾",
+                { choosing = true }, selected = camera.current != null, enabled = enabled)
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 for (focal in focalLengths) {
-                    DropdownMenuItem(text = { FilmText(app.camera.lensLabel(focal)) }, onClick = {
+                    DropdownMenuItem(text = { FilmText(text(camera.lensLabel(focal))) }, onClick = {
                         choosing = false
-                        app.chooseLens(focal)
+                        onSelect(focal)
                     })
                 }
             }
@@ -274,12 +279,12 @@ internal fun LensBar(app: MainActivity) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         for (focal in focalLengths) {
-            val selected = app.camera.current == focal
-            Box(Modifier.size(43.dp, 38.dp).clip(RoundedCornerShape(5.dp))
+            val selected = camera.current == focal
+            Box(Modifier.size(44.dp, 44.dp).clip(RoundedCornerShape(5.dp))
                 .background(if (selected) brass else ink).border(1.dp, if (selected) brass else line, RoundedCornerShape(5.dp))
-                .semantics { contentDescription = app.text(app.camera.lensLabel(focal)) }
-                .clickable(enabled = enabled, role = Role.Button) { app.chooseLens(focal) }, contentAlignment = Alignment.Center) {
-                FilmText(app.camera.lensLabel(focal), color = if (selected) ink else paper, fontSize = 10.sp, maxLines = 1)
+                .semantics { contentDescription = text(camera.lensLabel(focal)) }
+                .clickable(enabled = enabled, role = Role.Button) { onSelect(focal) }, contentAlignment = Alignment.Center) {
+                FilmText(text(camera.lensLabel(focal)), color = if (selected) ink else paper, fontSize = 10.sp, maxLines = 1)
             }
         }
     }
@@ -306,12 +311,8 @@ private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
             }
             LensBar(app)
             Spacer(Modifier.width(4.dp))
-            Box(Modifier.size(42.dp).clickable(enabled = app.saved != null, role = Role.Button, onClickLabel = app.text("查看相片")) {
-                app.openLast()
-            }, contentAlignment = Alignment.Center) {
-                app.saved?.thumb?.let {
-                    Image(it.asImageBitmap(), "最近一张", Modifier.size(34.dp).clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Crop)
-                } ?: Engraving("相册", muted, 9)
+            Box {
+                GalleryButton(app::openLast, enabled = !app.busy)
                 Box(Modifier.align(Alignment.BottomEnd).background(ink, RoundedCornerShape(3.dp)).padding(horizontal = 2.dp)) {
                     Engraving(String.format(Locale.US, "%02d", app.roll.frames), brass, 8)
                 }
@@ -356,7 +357,7 @@ private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
 internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
     val current = app.picker ?: return
     var brand by remember { mutableStateOf(app.filmBrand(current)) }
-    val shown = if (brand == "全部") app.films else app.films.filter { app.filmBrand(it) == brand }
+    val shown = app.lookArrangement.sort(if (brand == "全部") app.films else app.films.filter { app.filmBrand(it) == brand }, Film::key)
     val groups = shown.groupBy(app::filmGroupKey).values.toList()
     val brands = listOf("全部") + app.films.map(app::filmBrand).distinct().sorted()
     val brandStrip = rememberLazyListState()
@@ -377,6 +378,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                 Control(name, { brand = name }, brand == name)
             }
         }
+        LookOrganizationControls(app.lookArrangement, app.films)
         LazyRow(Modifier.testTag("film-stock-list"), state = cards, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(groups, key = { group -> app.filmGroupKey(group.first()) }) { group ->
                 val film = group.firstOrNull { it == current } ?: group.first()
@@ -388,6 +390,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(app.filmGroupLabel(film), color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
+                    LookStar(app.lookArrangement, film.key)
                     if (group.size == 1 && app.metadata(film)?.imported == true) DeleteCubeChip(app, film)
                     FilmText(if (group.size > 1) "${group.size}" + app.text(" 个版本") else app.metadata(film)?.let { if (it.needsAdapter) "待适配 · 点击说明" else if (it.phoneAsset != null) "手机适配" else "本地预设" } ?: film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
@@ -419,6 +422,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                                 FilmText(app.metadata(candidate)?.input ?: candidate.badge, color = muted, fontSize = 10.sp)
                             }
                         } }
+                        LookStar(app.lookArrangement, candidate.key)
                         if (app.metadata(candidate)?.imported == true) DeleteCubeChip(app, candidate)
                         }
                     }
@@ -527,6 +531,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                 }
             }
             HorizontalDivider(color = line)
+            SaveQuickSetupControl(app)
             Toggle("机械声音 · 媒体音量", app.audio, app::toggleAudio)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             if (app.haptics) {
