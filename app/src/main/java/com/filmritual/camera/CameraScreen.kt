@@ -67,8 +67,9 @@ fun CameraScreen(app: MainActivity) {
     }
     val scheme = darkColorScheme(primary = brass, onPrimary = ink, background = ink, onBackground = paper,
         surface = deck, onSurface = paper, outline = line, secondary = muted)
-    SideEffect { app.hardwareShutterBlocked = settings || info || original != null || app.picker != null ||
-        app.importingCubes || app.cubeInputHelp != null || app.cubeToDelete != null }
+    val shutterBlocked = settings || info || original != null || app.picker != null ||
+        app.importingCubes || app.cubeInputHelp != null || app.cubeToDelete != null || app.albumOpen
+    SideEffect { app.hardwareShutterBlocked = shutterBlocked }
     DisposableEffect(app) { onDispose { app.hardwareShutterBlocked = true } }
     val textures = rememberBodyTextures()
     MaterialTheme(colorScheme = scheme) {
@@ -81,20 +82,27 @@ fun CameraScreen(app: MainActivity) {
                         Modifier.size(34.dp).clip(shape).background(colorResource(R.color.curtayn_steel_background)))
                     Spacer(Modifier.width(9.dp))
                     FilmText(stringResource(R.string.app_name), Modifier.weight(1f), color = Color(0xffe0eaf0),
-                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .65.sp)
-                    Control("Info", { info = true }, selected = info)
-                    Spacer(Modifier.width(5.dp))
+                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .65.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Control("设置", { settings = true }, selected = settings)
+                    Spacer(Modifier.width(5.dp))
+                    Control("关于", { info = true }, selected = info)
                 }
                 if (app.packageName == "org.codeaurora.snapcam") CameraProbePanel(app.camera, app.permitted,
                     app.roll.phase == Phase.CAPTURING || app.importingCubes || app.deleteCubeBusy,
                     app::chooseLens, app::returnToPrimary, app::rescanLenses, app::copyLensResult, app::shareLensReport)
-                Viewfinder(app, textures, Modifier.weight(1f))
-                if (app.picker != null) FilmDeck(app) { original = it } else {
-                    ShootingDeck(app, textures)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val availableHeight = maxHeight
+                    Column(Modifier.fillMaxSize()) {
+                        Viewfinder(app,textures,Modifier.weight(1f))
+                        Column(Modifier.fillMaxWidth().heightIn(max=availableHeight*.66f)
+                            .verticalScroll(rememberScrollState()).testTag("shooting-controls")) {
+                            if (app.picker != null) FilmDeck(app) { original = it } else ShootingDeck(app,textures)
+                        }
+                    }
                 }
             }
         }
+        if (app.albumOpen) PhotoAlbum(app.albumStart,app::closeAlbum)
         if (settings) SettingsDialog(app) { settings = false }
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
@@ -118,7 +126,7 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
         if (opening > 0.dp) {
             Box(Modifier.size(opening + lip * 2, opening / .75f + lip * 2)
                 .viewfinderBezel(app.shutter.finish, textures).padding(lip)) {
-                Box(Modifier.fillMaxSize().clip(glass).background(Color(0xff070809))) {
+                Box(Modifier.fillMaxSize().testTag("live-opening").clip(glass).background(Color(0xff070809))) {
                     AndroidView(factory = { app.preview }, modifier = Modifier.matchParentSize())
                     if (app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
                     val spot = if (app.camera.ready && app.camera.metering != MeteringStatus.SYSTEM && app.meteringMode == MeteringMode.SPOT) {

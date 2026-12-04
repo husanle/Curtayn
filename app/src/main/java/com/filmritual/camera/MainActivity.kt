@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("film-ritual", MODE_PRIVATE) }
     internal val lookArrangement by lazy { LookArrangement(preferences) }
     internal var hardwareShutterBlocked = true
-    private val volumeShutter by lazy { VolumeShutter({ permitted && libraryReady && !hardwareShutterBlocked && window.decorView.hasWindowFocus() },
+    private val volumeShutter by lazy { VolumeShutter({ permitted && libraryReady && !hardwareShutterBlocked && !albumOpen && window.decorView.hasWindowFocus() },
         { roll.phase == Phase.ARMED && camera.ready && !importingCubes && !deleteCubeBusy && picker == null && cubeInputHelp == null },
         { preFocus() }, { shoot() }) }
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
@@ -75,6 +75,8 @@ class MainActivity : ComponentActivity() {
     val advance get() = if (brandLocked) shutter.matchingAdvance else independentAdvance ?: shutter.matchingAdvance
     val finder get() = if (brandLocked) shutter.matchingFinder else independentFinder ?: shutter.matchingFinder
     var dial by mutableStateOf(DialStyle.BLACK)
+        private set
+    var exposureBias by mutableStateOf(0f)
         private set
     var meteringMode by mutableStateOf(MeteringMode.WEIGHTED)
         private set
@@ -175,6 +177,7 @@ class MainActivity : ComponentActivity() {
         brandLocked = preferences.getBoolean("brandLocked", true)
         independentAdvance = preferences.getString("advance", null)?.let { enumOr(it, Advance.NIKON) }
         dial = enumOr(preferences.getString("dial", null), DialStyle.BLACK)
+        exposureBias = normalizedExposureBias(preferences.getFloat("exposureBias", 0f))
         meteringMode = enumOr(preferences.getString("meteringMode", null), MeteringMode.WEIGHTED)
         imprintStyle = enumOr(preferences.getString("imprintStyle", null), ImprintStyle.OFF)
         if (!preferences.getBoolean("softDotImprintV2", false)) {
@@ -252,9 +255,16 @@ class MainActivity : ComponentActivity() {
 
     private fun connect() {
         if (!libraryReady || !permitted || pipeline != null) return
-        pipeline = CameraPipeline(this, this, preview, cubeLibrary::cube) { camera = it }.also { cameraPipeline ->
+        pipeline = CameraPipeline(this, this, preview, cubeLibrary::cube) { update ->
+            camera = update
+            if (update.exposureRange.supported) {
+                val bounded = update.exposureRange.quantize(exposureBias)
+                if (kotlin.math.abs(bounded-exposureBias) > .0001f) storeExposureBias(bounded)
+            }
+        }.also { cameraPipeline ->
             cameraPipeline.setFilm(currentRender())
             cameraPipeline.setMetering(meteringMode, meteringSpot)
+            cameraPipeline.setExposureBias(exposureBias)
             cameraPipeline.setCompatibleZoom(compatibleZoom)
             preview.doOnLayout { cameraPipeline.start() }
         }
@@ -278,6 +288,19 @@ class MainActivity : ComponentActivity() {
         notice = null
         pipeline?.switchTo(equivalent)
         pipeline?.setMetering(meteringMode, null)
+    }
+
+    private fun storeExposureBias(value: Float) {
+        exposureBias = value
+        preferences.edit().putFloat("exposureBias", value).apply()
+        pipeline?.setExposureBias(value)
+    }
+    fun changeExposureBias(value: Float) {
+        if (exposureControlBusy || !camera.ready || !camera.exposureRange.supported) return
+        val next = camera.exposureRange.quantize(value)
+        if (kotlin.math.abs(next-exposureBias) < .0001f) return
+        storeExposureBias(next)
+        feedback.exposureDetent(exposureDesign.pitch,haptics,audio)
     }
 
     fun chooseMetering(mode: MeteringMode) {
@@ -567,10 +590,12 @@ class MainActivity : ComponentActivity() {
         if (!accepted) roll = roll.complete(false)
     }
 
-    fun openLast() {
-        runCatching { startActivity(galleryViewIntent(saved?.uri)) }
-            .onFailure { notice = "请在系统相册的 Curtayn CUBE 中查看。" }
-    }
+    var albumOpen by mutableStateOf(false)
+        private set
+    var albumStart by mutableStateOf<Uri?>(null)
+        private set
+    fun openLast() { albumStart = saved?.uri; albumOpen = true }
+    fun closeAlbum() { albumOpen = false; albumStart = null }
     fun openSource(film: Film) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(film.source))) }
     }

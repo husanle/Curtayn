@@ -1,9 +1,6 @@
 package com.filmritual.camera
 
-import android.content.Intent
 import android.graphics.BitmapFactory
-import android.net.Uri
-import android.provider.MediaStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -28,9 +25,4 @@ internal fun GalleryButton(onOpen: () -> Unit, enabled: Boolean = true, modifier
         role = Role.Button, onClickLabel = LocalTranslator.current("相册"), onClick = onOpen), contentAlignment = Alignment.Center) {
         Image(bitmap.asImageBitmap(), LocalTranslator.current("相册"), Modifier.size(40.dp, 40.dp), contentScale = ContentScale.Fit)
     }
-}
-
-internal fun galleryViewIntent(last: Uri?): Intent = Intent(Intent.ACTION_VIEW).apply {
-    setDataAndType(last ?: MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
-    if (last != null) addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 }

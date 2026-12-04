@@ -1,0 +1,156 @@
+Curtayn exposure controls - model reference audit, 2026-12-05
+
+Duo has 8 film bodies, 12 digital references and 5 instant bodies; CUBE uses the
+8 film-body profiles. Profiles are
+selected by model, not just manufacturer. These are independently drawn UI
+adaptations, not reproductions of complete original camera controls.
+
+Interaction shared by every profile: engraved -3 to +3 EV, thirds where supported,
+a fixed body index for top dials, a stationary added EV scale for rear wheels,
+detent feedback, and center tap to return to zero. The phone's actual exposure
+compensation range/step wins. Original camera ranges below are reference facts;
+they do not change the phone's hardware capability or limit all app profiles to
+those historical ranges. No nonfunctional C mode / lock / OEM buttons are added.
+
+Digital models
+- FUJIFILM X100VI: genuine top compensation dial, -3..+3 plus C; C uses the front
+  command dial for -5..+5. Silver flat face, dark numerals, narrow knurled edge,
+  body index on the side. App uses the numbered top-dial treatment.
+  https://fujifilm-dsc.com/en/manual/x100vi/taking_photo/exposure/
+  https://fujifilm-dsc.com/en-int/manual/x100vi/about_this_camera/parts/index.html
+- Canon PowerShot G12: dedicated top compensation dial, -2..+2 in thirds, separate
+  compensation lamp. Matte dark face, pale numbers, warm index. App extends its
+  displayed scale to the requested -3..+3; independent profile from 5D II.
+  Original Camera User Guide, pp42,76:
+  https://gdlp01.c-wss.com/gds/1/0300004191/01/PSG12_CUG_EN.pdf
+- Canon EOS 5D Mark II: rear Quick Control Dial and SET center, not a numbered Fuji
+  top dial. Original compensation -2..+2. App retains a black ribbed annular wheel
+  with SET center and adds an external EV scale.
+  Original instruction manual, pp17,96:
+  https://gdlp01.c-wss.com/gds/0/0300004270/02/eos5dmkii-im5-c-en.pdf
+- RICOH GR II: original uses the + / - button, range -4..+4. The round EV control
+  is an app addition in a restrained GR black finish, not a claim of an OEM dial.
+  Original manual, printed pp14,48 (PDF pp16,50):
+  https://www.ricoh-imaging.co.jp/english/support/man-pdf/gr-2.pdf
+- RICOH GR III: ADJ/exposure-compensation lever, or rear control dial in M;
+  original range +/-5. App uses rear-wheel styling with an added EV ring.
+  Original manual, printed pp12-15,53:
+  https://www.ricoh-imaging.co.jp/english/support/man-pdf/gr-3.pdf
+- RICOH GR IV: EV compensation button and ADJ/rear e-dial. Distinct from GR III.
+  App uses a GR rear-wheel treatment with ADJ center and an added EV scale.
+  Original manual, printed pp16-17,53:
+  https://www.ricoh-imaging.co.jp/resources/english/support/man-pdf/gr-4_en.pdf
+- RICOH GR Digital series: app LUT does not identify a generation. Do not silently
+  relabel as GR Digital III/IV. The app control is a generic early-GR auxiliary
+  wheel. GR Digital III manual consulted only as a family reference:
+  https://www.ricoh-imaging.co.jp/english/r_dc/support/manual/pdf/grd3/GR_DIGITAL_III_E.pdf
+- Leica M9: exposure compensation can use the shutter release + setting dial or
+  menu, not a numbered top EV dial. App adds an external EV scale to rear-wheel
+  styling. Original Leica M9/M9-P manual, exposure-compensation section:
+  https://leica-camera.com/sites/default/files/pm-29311-Leica-M9-M9-P_Instructions_DE-EN_2.pdf
+- Leica M (Typ 240): focus button + setting dial; independent rear-wheel profile.
+  Original instruction manual, printed p185 (PDF p57):
+  https://leica-camera.com/sites/default/files/pm-90872-Leica-MTyp240_Instructions_en.pdf
+- Epson R-D1: compensation is combined with the shutter-speed dial, AE -2..+2.
+  App uses a mechanical numbered dial with AE center, not a modern DSLR wheel.
+  Original Epson guide, pp11,27-28:
+  https://download.epson-europe.com/pub/download/194/epson19372eu.pdf
+- Contax N Digital: genuine compensation dial with center lock, dual half/third
+  scale and +/-2 range. App uses a light dial and central lock-like cap, one
+  clearly readable third-stop scale extended to requested +/-3. No fake lock.
+  Original Kyocera instruction manual scan, printed pp10,59:
+  https://cameramanuals.org/contax/contax_n_digital-01.pdf
+- Hasselblad medium-format style: existing app appearance references X2D 100C;
+  LUT does not identify an exact body. X2D 100C uses the rear scroll wheel for EV
+  in auto exposure, not a Fuji-style compensation dial. Added EV scale around a
+  restrained black command wheel. Do not substitute X2D II references.
+  Original X2D 100C manual v1.2, p48:
+  https://cdn.hasselblad.com/manuals/X2D-100C-User-Manual/User_Manual/X2D_100C_User_Manual_v1_EN.pdf
+
+Film models
+- Leica M6: manual shutter/aperture with LED light balance. Added auxiliary silver
+  EV dial, not a historical M6 control.
+  https://leica-camera.com/en-GB/photography/cameras/m/m6/technical-specification
+  https://leica-camera.com/sites/default/files/pm-85045-leica-m6_instructions_en.pdf
+- Zeiss Ikon ZM: AE compensation integrated at the shutter dial, +/-2 in thirds.
+  App uses a light top dial with A center and requested +/-3 scale.
+  Original Zeiss manual scan, English specifications, printed p51:
+  https://125px.com/docs/manuals/camera/35mm/zeiss/manual_ZI_camera_body.pdf
+- Nikon SP: manual shutter system, not a modern exposure-compensation disc.
+  Added auxiliary silver control. Nikon's reissue guide is explicitly a reissue,
+  not evidence of an original 1957 dedicated compensation feature:
+  https://nij.nikon.com/cms/support/manual/slr/SP_%2810%2902.pdf
+- Nikon FM2: manual shutter/aperture, meter-guided operation. Added black auxiliary
+  EV control; never label the shutter-speed dial an original EV dial.
+  https://www.nikonusa.com/pdf/manuals/archive/FM2.pdf
+- Canon P: manual shutter, optional coupled selenium meter. Added silver EV dial.
+  https://global.canon/en/c-museum/product/film37.html
+- Canon AE-1: shutter-priority AE, backlight control switch/manual override,
+  not A-1's compensation ring. Added silver EV dial, kept separate from ISO.
+  Original Canon instructions scan:
+  https://flynngraphics.ca/wp-content/uploads/2016/03/AE-1-Manual.pdf
+- Pentax K1000: manual body reference. Added auxiliary dark EV control.
+  https://www.ricoh-imaging.co.jp/english/pentax/pentaxhistory/archives/cameras/asahi_pentax_K1000.html
+- Agfa Optima Sensor: existing advance reference is Optima 1035 electronic sensor.
+  Original guide inspected as a body reference; new round EV control is auxiliary.
+  This is NOT the unrelated digital AgfaPhoto OPTIMA 103.
+  Original Agfa guide scan:
+  https://cameramanuals.org/agfa_ansco/agfa_optima_1035_electronic_sensor-fr.pdf
+
+Instant models
+- instax mini 90: original L/D brightness button, not X100VI's top EV dial. App
+  adds a compact silver auxiliary wheel matching the existing mini 90 panel.
+  https://www.instax.com/support/pdf/instaxmini90_manual_01.pdf
+- instax SQUARE SQ6: mode selection includes L/D brightness choices. Added matte
+  graphite auxiliary control matching the SQ6 panel; not a silver Fuji top dial.
+  https://www.instax.com/support/pdf/instaxsquare_sq6_manual_01.pdf
+- instax WIDE 300: original lighten/darken control. Added dark grip-like auxiliary
+  wheel; existing paper format and right-side shutter remain independent.
+  https://www.instax.com/support/pdf/instaxwide300_manual_01.pdf
+- Polaroid SX-70: actual circular lighten/darken control with black/white sectors.
+  App uses those visual cues and adds a numeric EV ring. It does not imitate the
+  real folding-reset behavior; the user's app exposure setting remains saved.
+  https://support.polaroid.com/hc/en-us/articles/115012563968-Exposure-compensation-on-Polaroid-SX-70
+  https://support.polaroid.com/hc/en-us/article_attachments/360002937468/Polaroid_SX-70_-_User_Guide.pdf
+- Polaroid OneStep 600: 600 box-camera lighten/darken slider, not SX-70's folding
+  wheel. Requested circular app control adapts its black/white brightness cues;
+  this is an app addition, not an exact reproduction of the real slider.
+  https://support.polaroid.com/hc/en-us/article_attachments/360003405248/Polaroid_600_Series_Camera_-_User_Guide.pdf
+
+Artwork and layout
+- New physical base textures generated with the built-in image_gen tool. Exact
+  prompts and output paths: tools/exposure-controls-generation.json and
+  tools/exposure-controls-generation-v2.json. All readable
+  scales, values and indices are native drawing, no generated text.
+- Existing camera plates, film art, instant panels, shutters and levers are reused.
+- The film EV dial is mounted in free panel space, with model-specific mounting
+  positions checked against the lever silhouette throughout its full sweep.
+  The native winding hit area excludes the added EV dial. Lever pixels were
+  checked across the complete 36-42 degree sweeps, including return travel; the
+  existing ISO, shutter, lever pivots and A/M target coordinates are preserved. Digital EV occupies
+  unused center space, preserving the original style control and shutter targets.
+  Mini 90 has a complete uncropped replacement panel and a designed annular EV
+  mounting seat around the original center control. Its silver center block is
+  removed visually; the center settings target remains available. The original
+  paper/color dial, shutter and print logic are retained. M9 and X100VI have
+  dedicated panels with the exposure seat drawn into the same body material.
+  There is no separate floating EV section below the camera.
+- Camera artwork is never stretched to follow a phone's screen aspect. Shorter
+  portrait screens retain the original vertical arrangement, material aspect,
+  control order and instant-camera gestures. The lower region scrolls only when
+  content cannot fit; it does not dock/rearrange the original camera parts.
+- Original camera manuals are research references, not bundled artwork.
+
+Engineering references
+- EV = compensation index * hardware step. User bias is added to the existing
+  metering target, then clamped to hardware range; no fake preview brightness.
+  https://developer.android.com/media/camera/camerax/configuration
+- In-app viewer queries only the app photo directory, uses no external image
+  ACTION_VIEW intent and adds no broad media-library permission.
+  https://developer.android.com/training/data-storage/shared/media
+
+Final visual treatment: every exposure face has -3..+3 numerals and third-stop
+incisions, filled and bevel-shaded as machined engraving. Original color/style
+controls have their own selector/strength graduations. No added explanatory
+captions or floating EV cards. The film control plate extends to accommodate a
+larger 0.26-body-width exposure dial while preserving existing control positions.

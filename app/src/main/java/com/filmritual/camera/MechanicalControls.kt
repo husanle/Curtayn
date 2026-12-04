@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -107,7 +108,7 @@ internal fun MechanicalDeck(app: MainActivity, textures: BodyTextures?, openStop
     )
 
     BoxWithConstraints(
-        Modifier.fillMaxWidth().aspectRatio(layout.aspect).clip(RoundedCornerShape(bottomStart = 9.dp, bottomEnd = 9.dp))
+        Modifier.fillMaxWidth().aspectRatio(layout.aspect).testTag("mechanical-deck").clip(RoundedCornerShape(bottomStart = 9.dp, bottomEnd = 9.dp))
             .pointerInput(canWind, layout) {
                 if (!canWind) return@pointerInput
                 awaitEachGesture {
@@ -156,7 +157,7 @@ internal fun MechanicalDeck(app: MainActivity, textures: BodyTextures?, openStop
         val dialWidth = maxWidth * layout.dialDiameter
         IsoDial(
             app, dialWidth, openStops,
-            Modifier.offset(maxWidth * layout.dialX - dialWidth / 2, maxWidth * layout.dialY - dialWidth / 2)
+            Modifier.offset(maxWidth * layout.dialX - dialWidth / 2, maxWidth * layout.dialY - dialWidth / 2).testTag("iso-dial")
         )
 
         val leverWidth = maxWidth * layout.leverWidth
@@ -181,7 +182,11 @@ internal fun MechanicalDeck(app: MainActivity, textures: BodyTextures?, openStop
         MechanicalShutter(app, enabled && !app.deleteCubeBusy && phase == Phase.ARMED,
             Modifier.offset(maxWidth * layout.shutterX - releaseWidth / 2, maxWidth * layout.shutterY - releaseWidth / 2)
                 .size(releaseWidth))
-        Box(Modifier.align(Alignment.BottomCenter).offset(y = (-4).dp)) { AdvanceModeButton(app) }
+        // Preserve the original A/M button and the original ISO/shutter/lever coordinates.
+        Box(Modifier.offset((maxWidth - 76.dp) / 2, maxWidth / layout.originalAspect - 68.dp)) { AdvanceModeButton(app) }
+        val exposureSize = maxWidth * layout.exposureDiameter
+        MountedExposureDial(app, Modifier.offset(maxWidth * layout.exposureX - exposureSize / 2,
+            maxWidth * layout.exposureY - exposureSize / 2).size(exposureSize))
     }
 }
 

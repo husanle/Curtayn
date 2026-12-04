@@ -21,11 +21,13 @@ internal class PreviewMetering(
     private val view: PreviewView,
     private val main: Executor,
     private val onStatus: (MeteringStatus) -> Unit,
-    private val onExposure: (Float?) -> Unit
+    private val onExposure: (Float?) -> Unit,
+    private val onRange: (ExposureDialRange) -> Unit = {}
 ) {
     private data class Binding(val camera: Camera, val control: Camera2CameraControl, val sensor: Rect?, val limit: Int)
 
     private var binding: Binding? = null
+    private var bias = 0f
     private var mode = MeteringMode.WEIGHTED
     private var target: Pair<Float, Float>? = null
     private var crop: Rect? = null
@@ -50,7 +52,7 @@ internal class PreviewMetering(
     private var latestGrid: MeteringGrid? = null
     private var actualRegions = 0
     val diagnostics get() = "metering=$mode maxAeRegions=${binding?.limit} requestedRegions=${applied.size} returnedRegions=$actualRegions nativeConfirmed=$nativeAccepted\n" +
-        "meterAverage=${lastReading?.average} meterSelected=${lastReading?.selected} targetEv=${lastReading?.ev} actualEvIndex=$reportedIndex wantedEvIndex=$wantedIndex evPending=$exposurePending softwareConfirmed=$softwareAccepted\n"
+        "meterAverage=${lastReading?.average} meterSelected=${lastReading?.selected} targetEv=${lastReading?.ev} userBias=$bias actualEvIndex=$reportedIndex wantedEvIndex=$wantedIndex evPending=$exposurePending softwareConfirmed=$softwareAccepted\n"
     private val layoutChanges = android.view.View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
         if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) dirty = true
     }
@@ -85,6 +87,10 @@ internal class PreviewMetering(
                 info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE),
                 minOf(limit, physicalLimit ?: limit))
         }
+        val exposure = camera?.cameraInfo?.exposureState
+        onRange(if (exposure?.isExposureCompensationSupported == true)
+            ExposureDialRange(exposure.exposureCompensationRange.lower, exposure.exposureCompensationRange.upper, exposure.exposureCompensationStep.toFloat())
+            else ExposureDialRange())
         dirty = binding != null
         onStatus(MeteringStatus.WAITING)
     }
@@ -93,6 +99,7 @@ internal class PreviewMetering(
         if (this.mode == mode && this.target == target && mode != MeteringMode.SPOT) return
         this.mode = mode
         this.target = target
+        lastReading = null
         exposurePlan.select(mode)
         softwareAccepted = false
         nativeAccepted = false
@@ -105,6 +112,19 @@ internal class PreviewMetering(
         val now = SystemClock.elapsedRealtime()
         latestGrid?.takeIf { now - it.capturedAt in 0L..700L }?.let(::adjustExposure)
         if (mode == MeteringMode.AVERAGE && exposurePlan.desiredIndex == null) adjustExposure(null)
+    }
+
+    fun setBias(value: Float) {
+        val next = normalizedExposureBias(value)
+        if (next == bias) return
+        bias = next
+        softwareRejected = false
+        exposurePlan.select(mode)
+        // A dial change adjusts the held spot reading, not a newly recomposed scene.
+        lastReading?.let(::applyReading) ?: latestGrid?.let(::adjustExposure) ?: run {
+            applyReading(MeteringReading(0f, 0f, 0f))
+            exposurePlan.select(mode) // the first real luminance sample still gets an immediate target
+        }
     }
 
     fun onFrame(resultCrop: Rect?, returnedRegions: Array<MeteringRectangle>?, exposureIndex: Int?) {
@@ -162,7 +182,15 @@ internal class PreviewMetering(
         if ((mode == MeteringMode.SPOT || mode == MeteringMode.AVERAGE) && exposurePlan.desiredIndex != null) return
         val reading = grid?.let { readMetering(mode, it, framePoint()) }
             ?: if (mode == MeteringMode.AVERAGE) MeteringReading(0f, 0f, 0f) else return
-        val index = meteringExposureIndex(reading.ev, step,
+        applyReading(reading)
+    }
+
+    private fun applyReading(reading: MeteringReading) {
+        val session = binding ?: return
+        val exposure = session.camera.cameraInfo.exposureState
+        val step = exposure.exposureCompensationStep.toFloat()
+        if (!exposure.isExposureCompensationSupported || softwareRejected || step <= 0) return
+        val index = biasedExposureIndex(reading.ev, bias, step,
             exposure.exposureCompensationRange.lower, exposure.exposureCompensationRange.upper) ?: return
         val next = exposurePlan.offer(index, step, SystemClock.elapsedRealtime(), exposurePending) ?: return
         lastReading = reading
