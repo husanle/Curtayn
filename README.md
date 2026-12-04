@@ -1,10 +1,12 @@
 # Curtayn
 
-[CUBE.9 Release 与 APK 下载](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.9) · [K80 独立兼容包 T2](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-k80.2)。合入 Duo.13 同步的长焦等待超时、预览停帧恢复及镜头检测／报告功能，保留普通 CUBE 包名。Android 11 起可用；[限制与测试方法](CAMERA-COMPATIBILITY.md)。
+[CUBE.10 Release 与 APK 下载](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.10) · [K80 独立兼容包 T2](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-k80.2)。合入 Duo.13 同步的长焦等待超时、预览停帧恢复及镜头检测／报告功能，保留普通 CUBE 包名。Android 11 起可用；[限制与测试方法](CAMERA-COMPATIBILITY.md)。
 
-当前分支 `feature/classic-cube-0.3.10` 是基于非 Duo 原版 `v0.3.9` 的 **Curtayn CUBE 0.3.10-cube.9**。保留原来的胶片取景、装卷、过片和 48 款胶卷，加入「选卷 → 导入 CUBE → 我的 CUBE」流程，支持多选文件、实时预览、强度与附加颗粒调节。
+本版加入摊开的旧相册按钮、音量键快门、滤镜收藏与排序、5207／5219／原有 M72，以及四镜头展开和最高 JPEG 请求。主流品牌的软件审查与真机限制见 [更新说明](docs/UPDATE-2026-12-04.md)。
 
-使用独立包名 `com.filmritual.camera.cube`，可与原版和 Duo 并存。照片保存到 `Pictures/Curtayn CUBE`。[使用与构建说明](CUBE.md)。下方下载链接仍为原版 0.3.9；本分支安装包见上方 CUBE.9 下载链接。
+当前分支 `feature/classic-cube-0.3.10` 是基于非 Duo 原版 `v0.3.9` 的 **Curtayn CUBE 0.3.10-cube.10**。保留原来的胶片取景、装卷、过片和 48 款胶卷，加入「选卷 → 导入 CUBE → 我的 CUBE」流程，支持多选文件、实时预览、强度与附加颗粒调节。
+
+使用独立包名 `com.filmritual.camera.cube`，可与原版和 Duo 并存。照片保存到 `Pictures/Curtayn CUBE`。[使用与构建说明](CUBE.md)。下方下载链接仍为原版 0.3.9；本分支安装包见上方 CUBE.10 下载链接。
 
 **[直接下载 APK · v0.3.9](https://github.com/husanle/Curtayn/releases/download/v0.3.9/Curtayn-0.3.9.apk)** · **[最新 Release](https://github.com/husanle/Curtayn/releases/latest)**
 

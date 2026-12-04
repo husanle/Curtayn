@@ -30,6 +30,7 @@ internal fun lookupCountry(): String? = runCatching {
 
 internal fun translate(value: String, language: UiLanguage): String {
     if (language == UiLanguage.ZH) return value
+    updateTranslations[value]?.let { return it }
     cameraAssistTranslations[value]?.let { return it }
     cameraCompatibilityTranslations[value]?.let { return it }
     imprintTranslations[value]?.let { return it }
@@ -104,7 +105,7 @@ private val translations = mapOf(
     "已请求镜头" to "Requested lens", "返回可用镜头" to "Returned to working lens"
 )
 
-private val translatedPhrases = (translations + cubeTranslations + imprintTranslations + cameraAssistTranslations + mapOf(
+private val translatedPhrases = (translations + updateTranslations + cubeTranslations + imprintTranslations + cameraAssistTranslations + mapOf(
     "毫米等效" to "mm equivalent", "mm 等效" to "mm equivalent", " 毫米等效" to " mm equivalent",
     "自制近似" to "Custom approximation", "彩色负片" to "Color negative", "彩色反转片" to "Color reversal",
     "黑白负片" to "B&W negative", "黑白即显片" to "B&W instant", "彩色即显片" to "Color instant", "卷壳" to "cartridge", "包装" to "packaging",

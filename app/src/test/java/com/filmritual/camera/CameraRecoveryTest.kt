@@ -81,16 +81,16 @@ class CameraRecoveryTest {
         frameAt = SystemClock.elapsedRealtime(); advance(1500); assertEquals(1, recoveries)
         watchdog.stop(); advance(10000); assertEquals(1, recoveries)
     }
-    @Test fun auxiliaryAndRecoveryNeverFallBackToAnOversizedJpeg() {
+    @Test fun auxiliaryAndRecoveryReducePreviewWithoutReducingTheJpeg() {
         val huge = Size(16384, 12288)
         val normal = Size(4000, 3000)
         val small = Size(1920, 1440)
         assertEquals(LensCaptureProfile.FULL, initialLensProfile(false, false))
-        assertEquals(LensCaptureProfile.COMPATIBLE, initialLensProfile(true, false))
-        assertEquals(LensCaptureProfile.COMPATIBLE, initialLensProfile(false, true))
-        assertEquals(listOf(normal, small), compatibleStillSizes(listOf(huge, normal, small), null, LensCaptureProfile.COMPATIBLE))
-        assertEquals(listOf(small), compatibleStillSizes(listOf(huge, normal, small), null, LensCaptureProfile.MINIMAL))
-        assertTrue(compatibleStillSizes(listOf(huge), null, LensCaptureProfile.COMPATIBLE).isEmpty())
-        assertEquals(listOf(small), compatibleStillSizes(listOf(normal, small), setOf(small), LensCaptureProfile.COMPATIBLE))
+        assertEquals(LensCaptureProfile.NORMAL_PREVIEW, initialLensProfile(true, false))
+        assertEquals(LensCaptureProfile.NORMAL_PREVIEW, initialLensProfile(false, true))
+        assertEquals(listOf(huge), compatibleStillSizes(listOf(huge, normal, small), null, LensCaptureProfile.NORMAL_PREVIEW))
+        assertEquals(listOf(huge), compatibleStillSizes(listOf(huge, normal, small), null, LensCaptureProfile.SMALL_PREVIEW))
+        assertEquals(listOf(huge), compatibleStillSizes(listOf(huge), null, LensCaptureProfile.NORMAL_PREVIEW))
+        assertEquals(listOf(small), compatibleStillSizes(listOf(normal, small), setOf(small), LensCaptureProfile.NORMAL_PREVIEW))
     }
 }

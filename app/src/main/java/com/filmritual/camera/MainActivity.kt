@@ -35,6 +35,16 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("film-ritual", MODE_PRIVATE) }
+    internal val lookArrangement by lazy { LookArrangement(preferences) }
+    internal var hardwareShutterBlocked = true
+    private val volumeShutter by lazy { VolumeShutter({ permitted && libraryReady && !hardwareShutterBlocked && window.decorView.hasWindowFocus() },
+        { roll.phase == Phase.ARMED && camera.ready && !importingCubes && !deleteCubeBusy && picker == null && cubeInputHelp == null },
+        { preFocus() }, { shoot() }) }
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        if (volumeShutter.handle(event)) true else super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        if (volumeShutter.handle(event)) true else super.onKeyUp(keyCode, event)
+
     lateinit var preview: PreviewView
         private set
     private var pipeline: CameraPipeline? = null
@@ -258,7 +268,8 @@ class MainActivity : ComponentActivity() {
         if (motionEnabled) motion.start()
         if (horizonEnabled) horizonSensor.start()
     }
-    override fun onPause() { feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
+    override fun onPause() {
+        volumeShutter.reset(); feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
     override fun onDestroy() { pipeline?.close(); feedback.close(); super.onDestroy() }
 
     fun chooseLens(equivalent: Int) {
@@ -539,7 +550,8 @@ class MainActivity : ComponentActivity() {
         notice = null
         val edge = if (filmEdges && roll.film.hasPerforations) FilmEdge(roll.film, roll.frames + 1) else null
         val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness, imprintOffsetX, imprintOffsetY) }
-        val accepted = pipeline?.shoot(currentRender(), edge, imprint, {
+        val render = currentRender()
+        val accepted = pipeline?.shoot(render, edge, imprint, {
             flash++
             feedback.exposed(style, useHaptics, useAudio)
         }, { result ->
@@ -547,17 +559,17 @@ class MainActivity : ComponentActivity() {
             storeRoll()
             if (result.isSuccess && autoAdvance) feedback.wind(advance, haptics, audio)
             result.onSuccess {
+                lookArrangement.used(render.film.key)
                 saved = it
                 notice = "${it.width} × ${it.height}"
-            }.onFailure { notice = "保存失败，可重拍" }
+            }.onFailure { error -> notice = if (error is MaximumResolutionException) "该镜头未返回最高分辨率，请重试" else "保存失败，可重拍" }
         }) ?: false
         if (!accepted) roll = roll.complete(false)
     }
 
     fun openLast() {
-        val image = saved ?: return
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(image.uri, "image/jpeg")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { notice = "请在系统相册的 Curtayn CUBE 中查看。" }
+        runCatching { startActivity(galleryViewIntent(saved?.uri)) }
+            .onFailure { notice = "请在系统相册的 Curtayn CUBE 中查看。" }
     }
     fun openSource(film: Film) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(film.source))) }

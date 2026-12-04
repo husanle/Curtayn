@@ -127,8 +127,8 @@ class CameraModelTest {
         val roots = listOf(File("src/main/assets"), File("app/src/main/assets"))
         val root = roots.first(File::isDirectory)
         val films = File(root, "films/catalog.tsv").reader().use(Film::readCatalog)
-        assertEquals(48, films.size)
-        assertEquals(24, films.count { it.upstream != null })
+        assertEquals(51, films.size)
+        assertEquals(27, films.count { it.upstream != null })
         assertEquals(setOf(100, 200, 400), films.filter { it.brand == "Fomapan" }.map { it.iso }.toSet())
         for (film in films) {
             val lookup = film.look?.let(Cube::fromLook) ?: File(root, "luts/" + film.key + ".cube").reader().use(Cube::parse)

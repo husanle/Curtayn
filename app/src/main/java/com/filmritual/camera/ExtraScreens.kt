@@ -107,6 +107,7 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 InfoSection("使用说明", "选择胶卷 → 拨杆过片 → 按住快门对焦，松手拍照。照片保存到 Pictures/Curtayn CUBE。")
                 InfoSection("自选 CUBE", "在选卷页导入手机中的 CUBE 文件，支持多选。我的 CUBE 可调强度与附加颗粒。导入文件在本机保存，卸载会清除。")
+                InfoSection("拍摄快捷操作", "音量键松开拍一张；M 手动过片需先拨杆。滤镜可标星，按常用或自定义排序。")
                 InfoSection("测光说明", "平均：全画面；中央权重：偏重中央；点测光：点击取景窗选点；高光权重：持续寻找亮部并优先测量。")
                 FilmText("点击右下测光符号切换模式。点测光可分别点击亮处和暗处，等待 EV 稳定后拍摄。", color = muted, fontSize = 12.sp)
                 FilmText("点测光每次点选计算一次曝光补偿，重新构图后再点选。中央权重和高光权重持续检测画面变化。", color = muted, fontSize = 12.sp)
@@ -150,7 +151,7 @@ private fun InfoSection(title: String, body: String) {
 private fun CreditsDialog(app: MainActivity, dismiss: () -> Unit) {
     val content by produceState("") {
         value = withContext(Dispatchers.IO) {
-            (listOf("info/LICENSE", "info/NOTICE.md", "info/ASSETS.md") +
+            (listOf("info/LICENSE", "info/NOTICE.md", "info/ASSETS.md", "info/ALBUM-ICON.txt", "info/SPECTRAL-FILM-LUT-LICENSE.txt") +
                 app.assets.list("licenses").orEmpty().map { "licenses/$it" }).joinToString("\n\n") { file ->
                 file + "\n\n" + app.assets.open(file).bufferedReader().use { it.readText() }
             }

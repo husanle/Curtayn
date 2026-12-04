@@ -67,6 +67,9 @@ fun CameraScreen(app: MainActivity) {
     }
     val scheme = darkColorScheme(primary = brass, onPrimary = ink, background = ink, onBackground = paper,
         surface = deck, onSurface = paper, outline = line, secondary = muted)
+    SideEffect { app.hardwareShutterBlocked = settings || info || original != null || app.picker != null ||
+        app.importingCubes || app.cubeInputHelp != null || app.cubeToDelete != null }
+    DisposableEffect(app) { onDispose { app.hardwareShutterBlocked = true } }
     val textures = rememberBodyTextures()
     MaterialTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(ink)) {
@@ -231,19 +234,21 @@ private fun FinderOverlay(finder: Finder, exposure: Exposure, focus: Offset?, sp
 }
 
 @Composable
-private fun LensBar(app: MainActivity) {
-    val focalLengths = app.camera.available.sorted()
-    val enabled = app.roll.phase != Phase.CAPTURING
-    if (focalLengths.size > 3) {
+internal fun LensBar(app: MainActivity) = LensBar(app.camera, app.roll.phase != Phase.CAPTURING && !app.importingCubes && !app.deleteCubeBusy, app::chooseLens, app::text)
+
+@Composable
+internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> Unit, text: (String) -> String = { it }) {
+    val focalLengths = camera.available.sortedBy { camera.lensEquivalents[it] ?: it.toDouble() }
+    if (focalLengths.size > 4) {
         var choosing by remember { mutableStateOf(false) }
         Box {
-            Control(app.text(app.camera.lensLabel()) + " ▾",
-                { choosing = true }, selected = app.camera.current != null, enabled = enabled)
+            Control(text(camera.lensLabel()) + " ▾",
+                { choosing = true }, selected = camera.current != null, enabled = enabled)
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 for (focal in focalLengths) {
-                    DropdownMenuItem(text = { FilmText(app.camera.lensLabel(focal)) }, onClick = {
+                    DropdownMenuItem(text = { FilmText(text(camera.lensLabel(focal))) }, onClick = {
                         choosing = false
-                        app.chooseLens(focal)
+                        onSelect(focal)
                     })
                 }
             }
@@ -252,12 +257,12 @@ private fun LensBar(app: MainActivity) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         for (focal in focalLengths) {
-            val selected = app.camera.current == focal
-            Box(Modifier.size(43.dp, 38.dp).clip(RoundedCornerShape(5.dp))
+            val selected = camera.current == focal
+            Box(Modifier.size(44.dp, 44.dp).clip(RoundedCornerShape(5.dp))
                 .background(if (selected) brass else ink).border(1.dp, if (selected) brass else line, RoundedCornerShape(5.dp))
-                .semantics { contentDescription = app.text(app.camera.lensLabel(focal)) }
-                .clickable(enabled = enabled, role = Role.Button) { app.chooseLens(focal) }, contentAlignment = Alignment.Center) {
-                FilmText(app.camera.lensLabel(focal), color = if (selected) ink else paper, fontSize = 10.sp, maxLines = 1)
+                .semantics { contentDescription = text(camera.lensLabel(focal)) }
+                .clickable(enabled = enabled, role = Role.Button) { onSelect(focal) }, contentAlignment = Alignment.Center) {
+                FilmText(text(camera.lensLabel(focal)), color = if (selected) ink else paper, fontSize = 10.sp, maxLines = 1)
             }
         }
     }
@@ -284,12 +289,8 @@ private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
             }
             LensBar(app)
             Spacer(Modifier.width(4.dp))
-            Box(Modifier.size(42.dp).clickable(enabled = app.saved != null, role = Role.Button, onClickLabel = app.text("查看相片")) {
-                app.openLast()
-            }, contentAlignment = Alignment.Center) {
-                app.saved?.thumb?.let {
-                    Image(it.asImageBitmap(), "最近一张", Modifier.size(34.dp).clip(RoundedCornerShape(5.dp)), contentScale = ContentScale.Crop)
-                } ?: Engraving("相册", muted, 9)
+            Box {
+                GalleryButton(app::openLast, enabled = app.roll.phase != Phase.CAPTURING)
                 Box(Modifier.align(Alignment.BottomEnd).background(ink, RoundedCornerShape(3.dp)).padding(horizontal = 2.dp)) {
                     Engraving(String.format(Locale.US, "%02d", app.roll.frames), brass, 8)
                 }
@@ -341,7 +342,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
     val current = app.picker ?: return
     var brand by remember { mutableStateOf(current.brand) }
     LaunchedEffect(current.brand) { brand = current.brand }
-    val shown = if (brand == "全部") app.films else app.films.filter { it.brand == brand }
+    val shown = app.lookArrangement.sort(if (brand == "全部") app.films else app.films.filter { it.brand == brand }, Film::key)
     val brands = listOf("全部", "我的 CUBE") + app.films.map(Film::brand).filter { it != "我的 CUBE" }.distinct().sorted()
     val brandStrip = rememberLazyListState()
     LaunchedEffect(brand, brands) { brandStrip.scrollToItem(brands.indexOf(brand).coerceAtLeast(0)) }
@@ -363,6 +364,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                 Control(name, { brand = name }, brand == name)
             }
         }
+        LookOrganizationControls(app.lookArrangement, app.films)
         if (shown.isEmpty()) FilmText("点击导入 CUBE，选择手机中的文件，可多选。", color = muted, fontSize = 12.sp,
             modifier = Modifier.padding(vertical = 12.dp))
         LazyRow(Modifier.testTag("cube-film-list"), state = cards, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -373,6 +375,7 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
                     FilmArt(app, film, Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(4.dp)))
                     FilmText(film.label, color = if (selected) brass else paper, fontSize = 10.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
+                    LookStar(app.lookArrangement, film.key)
                     if (film.isCustomCube) DeleteCubeChip(app, film)
                     FilmText(if (app.cubeInput(film)?.needsAdapter == true) "待适配 · 点击说明" else film.badge, color = muted, fontSize = 9.sp, maxLines = 1)
                 }
