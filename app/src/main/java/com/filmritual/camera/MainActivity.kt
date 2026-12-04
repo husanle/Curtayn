@@ -652,8 +652,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    internal fun quickSetupFilm(setup: QuickSetup): Film? =
+        (catalog + looks.map(LutPreset::film)).firstOrNull { it.key == library.resolveKey(setup.filmKey) }
     internal fun quickSetupSummary(setup: QuickSetup): String {
-        val look = (catalog + looks.map(LutPreset::film)).firstOrNull { it.key == library.resolveKey(setup.filmKey) }?.label ?: "滤镜已删除"
+        val look = quickSetupFilm(setup)?.label ?: "滤镜已删除"
         val model = when (setup.medium) {
             RecordingMedium.FILM -> enumOr(setup.model, Shutter.FM2).title
             RecordingMedium.INSTANT -> enumOr(setup.model, InstantCamera.MINI90).title
@@ -673,7 +675,7 @@ class MainActivity : ComponentActivity() {
             "automatic" to autoAdvance.toString(), "edges" to filmEdges.toString(), "horizon" to horizonEnabled.toString(),
             "front" to frontCamera.toString(), "audio" to audio.toString(), "haptics" to haptics.toString(),
             "hapticStrength" to hapticStrength.toString(), "motion" to motionEnabled.toString())))
-        notice = "已保存常用配置"
+        notice = "配置已保存"
     }
     internal fun loadQuickSetup(index: Int) {
         val setup = quickSetups.slots.getOrNull(index) ?: return

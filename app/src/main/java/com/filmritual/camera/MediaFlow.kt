@@ -98,12 +98,12 @@ internal fun MediaShelf(app: MainActivity) {
                     modifier = Modifier.weight(1f), fontSize = 14.sp)
                 Control("中文 / EN", { app.chooseLanguage(if (app.uiLanguage == UiLanguage.ZH) LanguageChoice.ENGLISH else LanguageChoice.CHINESE) })
                 Spacer(Modifier.width(6.dp))
-                Control("Info", { info = true })
+                Control("关于", { info = true })
             }
             if (selected == null) {
                 FilmText("选择记录介质", color = paper, fontSize = 29.sp, fontWeight = FontWeight.SemiBold)
                 FilmText("今天，用什么记录？", color = muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(Modifier.weight(1f).testTag("media-entry-list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                     items(RecordingMedium.entries) { medium ->
                         val art = when (medium) {
                             RecordingMedium.FILM -> "films/ektar-100.jpg"
@@ -362,7 +362,6 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
     Dialog(dismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 650.dp).clip(shape).background(deck).padding(18.dp).verticalScroll(rememberScrollState())) {
             FilmText("风格设置", color = paper, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            SaveQuickSetupControl(app)
             if (app.medium == RecordingMedium.SD) {
                 FilmText("风格强度", color = muted, modifier = Modifier.padding(top = 12.dp))
                 Slider(app.digitalStrength, app::changeDigitalStrength, valueRange = 0f..1f, enabled = !app.busy)

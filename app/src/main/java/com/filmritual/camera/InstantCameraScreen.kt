@@ -44,12 +44,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun InstantPaperSwatch(app: MainActivity, film: Film, modifier: Modifier) {
+internal fun InstantPaperSwatch(app: MainActivity, film: Film, modifier: Modifier, format: InstantFormat = app.instantCamera.format) {
     val colors by produceState(listOf(Color(0xffa4b7b2), Color(0xffbca78c), Color(0xff586b5d)), film.key) {
         value = withContext(Dispatchers.IO) { app.instantSwatch(film).map { Color(it) } }
     }
     Canvas(modifier.semantics { contentDescription = app.text(film.label + " · 相纸色彩") }) {
-        val format = app.instantCamera.format
         val width = minOf(size.width * .88f, size.height * format.paperAspect * .9f)
         val frame = format.frame(width / format.sheetWidth)
         translate((size.width - frame.width) / 2, (size.height - frame.height) / 2) {

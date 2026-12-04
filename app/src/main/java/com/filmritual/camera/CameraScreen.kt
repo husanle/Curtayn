@@ -88,11 +88,13 @@ fun CameraScreen(app: MainActivity) {
                     Spacer(Modifier.width(9.dp))
                     FilmText(stringResource(R.string.app_name), Modifier.weight(1f), color = Color(0xffe0eaf0),
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SaveQuickSetupControl(app)
+                    Spacer(Modifier.width(5.dp))
                     Control("介质", app::returnToMedia, enabled = !app.busy)
                     Spacer(Modifier.width(5.dp))
-                    Control("Info", { info = true }, selected = info)
-                    Spacer(Modifier.width(5.dp))
                     Control("设置", { settings = true }, selected = settings)
+                    Spacer(Modifier.width(5.dp))
+                    Control("关于", { info = true }, selected = info)
                 }
                 Viewfinder(app, textures, Modifier.weight(1f))
                 when {
@@ -344,7 +346,7 @@ private fun IsoDialog(app: MainActivity, dismiss: () -> Unit) {
 }
 
 @Composable
-private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
+internal fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
     if (app.medium == RecordingMedium.INSTANT) { InstantPaperSwatch(app, film, modifier); return }
     Box(modifier.background(Color(0xff292820)), contentAlignment = Alignment.Center) {
         val artwork = app.filmArtwork(film)
@@ -531,7 +533,6 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                 }
             }
             HorizontalDivider(color = line)
-            SaveQuickSetupControl(app)
             Toggle("机械声音 · 媒体音量", app.audio, app::toggleAudio)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             if (app.haptics) {

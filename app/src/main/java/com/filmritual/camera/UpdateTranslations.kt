@@ -1,9 +1,13 @@
 package com.filmritual.camera
 
 internal val updateTranslations = mapOf(
+    "关于" to "About",
+    "配置" to "Setups",
+    "在拍摄页保存，点这里直接进入" to "Save on the shooting screen; tap here to start",
+    "保存配置" to "Save setup",
     "拍摄快捷操作" to "Shooting shortcuts",
-    "音量键松开拍一张；M 手动过片需先拨杆。滤镜可标星，按常用或自定义排序。拍摄设置可保存四组配置，在介质页直达。" to "Release a volume key to shoot once. Wind first in M mode. Star looks or sort by usage and custom order. Save up to four setups in camera settings and open them from the media page.",
-    "已保存常用配置" to "Quick setup saved",
+    "音量键松开拍一张；M 手动过片需先拨杆。滤镜可标星，按常用或自定义排序。拍摄页可保存四组配置，在介质页直达。" to "Release a volume key to shoot once. Wind first in M mode. Star looks or sort by usage and custom order. Save up to four setups on the shooting screen and open them from the media page.",
+    "配置已保存" to "Setup saved",
     "收藏优先" to "Favorites first",
     "常用优先" to "Most used",
     "自定义" to "Custom",
