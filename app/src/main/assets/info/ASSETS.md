@@ -28,6 +28,6 @@
 
 ## December 2026 additions
 
-- CURTAYN / PHOTOS gallery wordmark: original built-in ImageGen artwork, inspired by monochrome photography-agency typography. Prompt and provenance: ALBUM-ICON.txt.
+- CURTAYN / PHOTOS gallery wordmark: original built-in ImageGen artwork, inspired by monochrome photography-agency typography, with matte-black brushed-metal and ivory screen-print texture. Prompt and provenance: ALBUM-ICON.txt.
 - Kodak 5207 / 5219 style LUTs: generated from Jan Lohse spectral_film_lut, MIT, revision 6b3d4e1f5c86707ee5b2bfaeec0f95a0506bd21b. Source: https://github.com/JanLohse/spectral_film_lut. Full MIT text: SPECTRAL-FILM-LUT-LICENSE.txt; export recipe and hashes: SPECTRAL-FILM-LUT-MANIFEST.json. sRGB input/output, 33³, Kodak 2383 print, Simple Matrix upsampling. These are simulations, not Kodak official profiles. Reuses existing independently generated 250D/500T cartridge artwork.
 - M72: original user-provided GLOAM preset by PennL1, copied without changing its curve. No open-source claim. The Duo SD preset remains available in Duo.
