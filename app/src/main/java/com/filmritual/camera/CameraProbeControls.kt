@@ -15,6 +15,7 @@ internal fun CameraProbePanel(camera: CameraState, permitted: Boolean, busy: Boo
     onTest: (Int) -> Unit, onPrimary: () -> Unit, onRescan: () -> Unit, onCopy: () -> Unit, onShare: () -> Unit) {
     val wide = cameraWideCandidate(camera)
     val tele = cameraTeleCandidate(camera)
+    val unclassified=cameraUnclassifiedCandidate(camera)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("camera-probe-panel")) {
         FilmText("镜头兼容检测", color = brass, fontSize = 13.sp)
         FilmText(if (permitted) cameraProbeResult(camera).title else "请先允许相机权限", color = paper, fontSize = 12.sp)
@@ -27,6 +28,8 @@ internal fun CameraProbePanel(camera: CameraState, permitted: Boolean, busy: Boo
                 modifier = Modifier.testTag("probe-tele"), contentPadding = PaddingValues(5.dp)) { FilmText("测试长焦", fontSize = 11.sp) }
             TextButton(onPrimary, enabled = permitted && !busy && camera.visibility.scanned,
                 contentPadding = PaddingValues(5.dp)) { FilmText("返回主摄", fontSize = 11.sp) }
+            if(unclassified!=null)TextButton({onTest(unclassified)},enabled=permitted && camera.ready && !busy,
+                modifier=Modifier.testTag("probe-unknown"),contentPadding=PaddingValues(5.dp)){FilmText("测试副摄",fontSize=11.sp)}
         }
         Row {
             TextButton(onRescan, enabled = permitted && !busy, contentPadding = PaddingValues(5.dp)) { FilmText("重新检测", fontSize = 11.sp) }

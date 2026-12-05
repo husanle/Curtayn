@@ -373,7 +373,8 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
             }
             ImprintSettings(app)
             LanguageSettings(app)
-            Toggle("机械声音 · 媒体音量", app.audio, app::toggleAudio)
+            Toggle("声音总开关", app.audio, app::toggleAudio)
+            if(!app.audio && app.camera.systemSoundRequired)FilmText("设备要求播放系统快门声",color=muted,fontSize=11.sp)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             Toggle("兼容镜头切换", app.compatibleZoom, app::toggleCompatibleZoom)
             FilmText("机型为独立重绘参考外观，快门声为合成设计。", color = muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))

@@ -73,7 +73,7 @@ private val translations = mapOf(
     "试听拨杆" to "Preview advance", "ASA 刻度窗" to "ASA scale window", "试听 ISO 卡点" to "Preview ISO click",
     "35mm 胶片齿孔" to "35mm perforated border",
     "随胶卷印上片名、已核对的型号代码、冲洗标记和帧号。即显片保留原画幅。" to "Add film name, verified stock code, process and frame number. Instant film keeps its original frame.",
-    "机械声音 · 媒体音量" to "Sounds · media volume", "机械震感" to "Mechanical haptics", "震感强度" to "Haptic strength",
+    "机械声音 · 媒体音量" to "Sounds · media volume", "声音总开关" to "Sound", "设备要求播放系统快门声" to "This device requires the system shutter sound", "测试副摄" to "Test auxiliary camera", "机械震感" to "Mechanical haptics", "震感强度" to "Haptic strength",
     "手持晃动提示" to "Shake warning", "当前媒体音量为零" to "Media volume is muted",
     "保存失败，可重拍" to "Save failed. Ready to retry.", "请在系统相册的「过片」中查看。" to "Open Pictures/过片 in your gallery.",
     "未知错误" to "Unknown error", "胶卷资料读取失败：" to "Film data failed to load: ", "实时着色失败" to "Live rendering failed",

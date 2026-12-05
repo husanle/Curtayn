@@ -19,6 +19,7 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -39,7 +40,19 @@ class Feedback(context: Context) {
         context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }
     private val output = Executors.newSingleThreadExecutor()
-    private val tracks = mutableMapOf<String, AudioTrack>()
+    private val tracks = ConcurrentHashMap<String, AudioTrack>()
+    private val soundGate=SoundGate()
+    private val playbackLock=Any()
+    var audioEnabled: Boolean
+        get()=soundGate.enabled
+        set(value) {
+            if(soundGate.setEnabled(value) && !value)synchronized(playbackLock) {
+                tracks.values.forEach { track->runCatching {
+                    track.setVolume(0f)
+                    if(track.playState!=AudioTrack.PLAYSTATE_STOPPED)track.stop()
+                } }
+            }
+        }
     @Volatile private var closed = false
     private var lastTooth = 0L
     var intensity = .84f
@@ -96,19 +109,23 @@ class Feedback(context: Context) {
 
     private fun play(name: String, volume: Float, pitch: Float, clicks: List<Click>, seed: Int) {
         if (closed) return
+        val ticket=soundGate.ticket() ?: return
         output.execute {
-            if (closed) return@execute
+            if (closed || !soundGate.accepts(ticket)) return@execute
             runCatching {
                 val track = tracks.getOrPut(name) {
                     val pcm = runCatching { assets.open("sounds/" + name + ".wav").use { wavePcm(it.readBytes()) } }
                         .getOrElse { synth(clicks, seed) }
                     makeTrack(pcm)
                 }
-                if (track.playState != AudioTrack.PLAYSTATE_STOPPED) track.stop()
-                check(track.reloadStaticData() == AudioTrack.SUCCESS)
-                track.playbackRate = (sampleRate * pitch).roundToInt()
-                track.setVolume(volume)
-                track.play()
+                synchronized(playbackLock) {
+                    if(closed || !soundGate.accepts(ticket))return@synchronized
+                    if (track.playState != AudioTrack.PLAYSTATE_STOPPED) track.stop()
+                    check(track.reloadStaticData() == AudioTrack.SUCCESS)
+                    track.playbackRate = (sampleRate * pitch).roundToInt()
+                    track.setVolume(volume)
+                    track.play()
+                }
             }.onFailure { error ->
                 tracks.remove(name)?.release()
                 Log.w("CurtaynAudio", "Mechanical playback failed for " + name, error)
@@ -163,7 +180,7 @@ class Feedback(context: Context) {
     fun close() {
         closed = true
         vibrator.cancel()
-        output.execute { tracks.values.forEach(AudioTrack::release); tracks.clear() }
+        output.execute { synchronized(playbackLock){tracks.values.forEach(AudioTrack::release); tracks.clear()} }
         output.shutdown()
     }
 

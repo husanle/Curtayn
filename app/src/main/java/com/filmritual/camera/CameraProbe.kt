@@ -26,10 +26,12 @@ internal fun cameraTeleCandidate(camera: CameraState): Int? {
     return camera.available.filter { (camera.lensEquivalents[it] ?: it.toDouble()) >= mainView * 1.4 }
         .minByOrNull { camera.lensEquivalents[it] ?: it.toDouble() }
 }
+internal fun cameraUnclassifiedCandidate(camera: CameraState): Int? =
+    camera.available.firstOrNull{!camera.visibility.front && it!=camera.visibility.mainFocal && camera.lensEquivalents[it]?.isNaN()==true}
 internal fun cameraProbeResult(camera: CameraState): CameraProbeResult {
     if (!camera.visibility.scanned) return CameraProbeResult.WAITING
     if (camera.visibility.front) return CameraProbeResult.FRONT
-    val candidates = listOfNotNull(cameraWideCandidate(camera), cameraTeleCandidate(camera))
+    val candidates = listOfNotNull(cameraWideCandidate(camera), cameraTeleCandidate(camera),cameraUnclassifiedCandidate(camera))
     return when {
         camera.ready && camera.current in candidates -> CameraProbeResult.SELECTED
         candidates.isNotEmpty() -> CameraProbeResult.CANDIDATE

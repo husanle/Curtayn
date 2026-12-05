@@ -76,6 +76,7 @@ class CameraPipeline(
     private var generation = 0
     private var lastReady: Int? = null
     private var fallbackPrimary: CameraPath? = null
+    private var primaryIntrinsic: Float?=null
     private var mainLens: Int? = null
     private var unavailable = emptySet<Int>()
     private var detached = false
@@ -304,6 +305,10 @@ class CameraPipeline(
             runCatching { if (info.lensFacing == facing) Camera2CameraInfo.from(info).cameraId to info else null }.getOrNull()
         }.toMap()
         val primary = runCatching { Camera2CameraInfo.from(source.getCameraInfo(primarySelector)).cameraId }.getOrNull() ?: logical.keys.firstOrNull()
+        fallbackPrimary=null
+        primaryIntrinsic=runCatching{logical[primary]?.intrinsicZoomRatio}.getOrNull()
+        if(primary!=null)fallbackPrimary=toPath(runCatching{manager.getCameraCharacteristics(primary)}.getOrNull(),primary,null,
+            alternate=logical[primary]?.let{Camera2CameraInfo.from(it)}) ?: CameraPath(primary,null,Double.NaN,Float.NaN)
         val report = mutableListOf("facing=${if (frontCamera) "front" else "back"}", "CameraX=${logical.keys.joinToString()}")
         val visibleIds = runCatching { manager.cameraIdList.toSet() }.getOrDefault(emptySet())
         report += "Camera2=${visibleIds.joinToString()}"
@@ -323,26 +328,27 @@ class CameraPipeline(
             for ((parent, cameraInfo) in logical) {
                 val metadata = runCatching { manager.getCameraCharacteristics(parent) }.getOrNull()
                 val alternate = Camera2CameraInfo.from(cameraInfo)
-                val standalone = toPath(metadata, parent, null, alternate = alternate)
+                val standalone = toPath(metadata, parent, null, alternate = alternate,intrinsicRatio=runCatching{cameraInfo.intrinsicZoomRatio}.getOrNull())
                 if (parent == primary) fallbackPrimary = standalone ?: CameraPath(parent, null, Double.NaN, Float.NaN)
                 if (standalone != null) add(standalone) else report += "id=$parent: no usable JPEG/sensor geometry"
                 // Query both public APIs; retain cached CameraX metadata when a vendor's
                 // direct getCameraCharacteristics call fails for a physical-only ID.
                 val physicalInfos = if (frontCamera) emptyMap() else runCatching {
-                    cameraInfo.physicalCameraInfos.associate { Camera2CameraInfo.from(it).let { camera2 -> camera2.cameraId to camera2 } }
+                    cameraInfo.physicalCameraInfos.associateBy { Camera2CameraInfo.from(it).cameraId }
                 }.getOrDefault(emptyMap())
                 val physicalIds = if (frontCamera) emptySet() else
                     runCatching { metadata?.physicalCameraIds.orEmpty() }.getOrDefault(emptySet()) + physicalInfos.keys
                 physicalSeen += physicalIds
                 for (physical in physicalIds) {
                     val info = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull()
-                    val found = toPath(info, parent, physical, metadata, physicalInfos[physical])
+                    val found = toPath(info, parent, physical, metadata,physicalInfos[physical]?.let{Camera2CameraInfo.from(it)},
+                        runCatching{physicalInfos[physical]?.intrinsicZoomRatio}.getOrNull())
                     if (found != null) add(found) else report += "id=$parent/$physical: no RGB JPEG path or sensor geometry"
                 }
             }
         }
         paths = lensPaths(candidates)
-        mainLens = fallbackPrimary?.takeIf { it.equivalent.isFinite() }?.let { primaryPath ->
+        mainLens = fallbackPrimary?.let { primaryPath ->
             paths.entries.firstOrNull { primaryPath in it.value }?.key
         }
         report += candidates.map { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
@@ -354,7 +360,7 @@ class CameraPipeline(
     }
 
     private fun toPath(info: CameraCharacteristics?, parent: String, physical: String?, fallback: CameraCharacteristics? = null,
-        alternate: Camera2CameraInfo? = null): CameraPath? {
+        alternate: Camera2CameraInfo? = null,intrinsicRatio: Float?=null): CameraPath? {
         fun <T> read(key: CameraCharacteristics.Key<T>): T? = runCatching { info?.get(key) }.getOrNull()
             ?: runCatching { alternate?.getCameraCharacteristic(key) }.getOrNull()
         val ownMap = read(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -374,9 +380,16 @@ class CameraPipeline(
         val intrinsics = read(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION)
         val array = read(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE)
             ?: read(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+        val pixelArray=read(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
         val equivalent = cameraEquivalent(focal, sensor?.width, sensor?.height,
-            intrinsics?.getOrNull(0), intrinsics?.getOrNull(1), array?.width(), array?.height()) ?: return null
-        return CameraPath(parent, physical, equivalent, focal ?: Float.NaN).takeIf { equivalent.isFinite() && equivalent > 0 }
+            intrinsics?.getOrNull(0), intrinsics?.getOrNull(1), array?.width() ?: pixelArray?.width, array?.height() ?: pixelArray?.height)
+            ?: intrinsicLensEquivalent(fallbackPrimary?.equivalent,intrinsicRatio,primaryIntrinsic)
+            ?: if(!frontCamera)missingLensEquivalent(android.os.Build.MANUFACTURER,android.os.Build.MODEL,android.os.Build.DEVICE,
+                focal,read(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES),fallbackPrimary?.focal) else null
+        // A public RGB module remains selectable when only its FOV metadata is missing.
+        // NaN is an unknown field of view, never a manufactured equivalent focal length.
+        if(equivalent==null && focal==null)return null
+        return CameraPath(parent, physical,equivalent ?: Double.NaN,focal ?: Float.NaN)
     }
 
     private fun physicalJpegSizes(path: CameraPath): Set<Size>? {
@@ -533,7 +546,10 @@ class CameraPipeline(
                 val zoomStarted = changeZoom(equiv, nativeOnly = !useCompatible,
                     onFailure = { reason -> retry(reason, skipProfile = true) })
                 if (!zoomStarted) { retry("变焦不可用", skipProfile = true); return@onSuccess }
-                soundRequired = CameraInfo.mustPlayShutterSound()
+                soundRequired = runCatching{CameraInfo.mustPlayShutterSound()}.getOrElse{
+                    recordLensEvent("system shutter policy unavailable: ${it.javaClass.simpleName}");false}
+                show(state.copy(systemSoundRequired=soundRequired))
+                recordLensEvent("system shutter sound required=$soundRequired")
                 handler.postDelayed({
                     if (!closed && request == attempt && generation == token && !previewReady) retry("镜头没有持续输出画面")
                 }, minOf(5000L, maxOf(1L, expiresAt - SystemClock.elapsedRealtime())))
@@ -658,7 +674,7 @@ class CameraPipeline(
             exif.setAttribute(ExifInterface.TAG_SOFTWARE, appName)
             exif.setAttribute(ExifInterface.TAG_USER_COMMENT, appName + ": " + look.film.brand + " " +
                 look.film.label + " / LUT strength " + look.strength + " / added grain " + look.grainAmount + " / grain reference ISO " + look.iso)
-            if (equivalent != null && path != null) {
+            if (equivalent != null && equivalent.isFinite() && equivalent>0 && path != null) {
                 exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, kotlin.math.round(equivalent).toInt().toString())
                 if (original?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null && path.focal.isFinite() && path.focal > 0)
                     exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, (path.focal * 1000).toInt().toString() + "/1000")
@@ -715,5 +731,5 @@ data class CameraState(val ready: Boolean = false, val current: Int? = null, val
     val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0,
     val frontCamera: Boolean = false, val canSwitchCamera: Boolean = false, val lensLabels: Map<Int, String> = emptyMap(),
     val switching: Boolean = false, val lensNotice: String? = null, val visibility: CameraVisibility = CameraVisibility(), val lensEquivalents: Map<Int, Double> = emptyMap(), val exposureRange: ExposureDialRange = ExposureDialRange(),
-    val maximumSize: Size? = null, val maximumMode: String = "")
+    val maximumSize: Size? = null, val maximumMode: String = "",val systemSoundRequired: Boolean=false)
 data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)

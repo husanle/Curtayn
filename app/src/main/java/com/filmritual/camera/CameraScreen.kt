@@ -558,7 +558,8 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                 }
             }
             HorizontalDivider(color = line)
-            Toggle("机械声音 · 媒体音量", app.audio, app::toggleAudio)
+            Toggle("声音总开关", app.audio, app::toggleAudio)
+            if(!app.audio && app.camera.systemSoundRequired)FilmText("设备要求播放系统快门声",color=muted,fontSize=11.sp)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             if (app.haptics) {
                 FilmText("震感强度", fontSize = 12.sp, color = muted)

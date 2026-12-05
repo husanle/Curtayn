@@ -154,20 +154,20 @@ data class CameraPath(val parent: String, val physical: String?, val equivalent:
 fun lensPaths(paths: List<CameraPath>): Map<Int, List<CameraPath>> {
     fun sameHardware(left: CameraPath, right: CameraPath): Boolean {
         val sameId = (left.physical ?: left.parent) == (right.physical ?: right.parent)
-        val similarView = kotlin.math.abs(left.equivalent - right.equivalent) <= maxOf(2.0, left.equivalent * .15)
+        val similarView = !left.equivalent.isFinite() || !right.equivalent.isFinite() || kotlin.math.abs(left.equivalent - right.equivalent) <= maxOf(2.0, left.equivalent * .15)
         val similarFocal = !left.focal.isFinite() || !right.focal.isFinite() ||
             kotlin.math.abs(left.focal - right.focal) <= maxOf(.1f, left.focal * .05f)
         return sameId && similarView && similarFocal
     }
     val groups = mutableListOf<MutableList<CameraPath>>()
-    for (path in paths.filter { it.equivalent.isFinite() && it.equivalent > 0 }.sortedWith(compareBy<CameraPath> { it.equivalent }.thenBy { it.physical ?: it.parent })) {
+    for (path in paths.filter { (it.equivalent.isFinite() && it.equivalent > 0) || (it.equivalent.isNaN() && it.focal.isFinite() && it.focal>0) }.sortedWith(compareBy<CameraPath> { it.equivalent }.thenBy { it.physical ?: it.parent })) {
         val last = groups.lastOrNull { group -> group.any { existing ->
             sameHardware(existing, path)
         } } ?: groups.lastOrNull()
         if (last != null && last.any { existing ->
             val sameHardware = sameHardware(existing, path)
             val sameParent = existing.parent == path.parent && (existing.physical == null) != (path.physical == null)
-            val close = kotlin.math.abs(path.equivalent - existing.equivalent) <= maxOf(1.0, existing.equivalent * .075)
+            val close = !path.equivalent.isFinite() || !existing.equivalent.isFinite() || kotlin.math.abs(path.equivalent - existing.equivalent) <= maxOf(1.0, existing.equivalent * .075)
             val focalMatches = !path.focal.isFinite() || !existing.focal.isFinite() ||
                 kotlin.math.abs(path.focal - existing.focal) <= maxOf(.1f, existing.focal * .05f)
             val pairedId = existing.physical ?: path.physical
@@ -181,11 +181,11 @@ fun lensPaths(paths: List<CameraPath>): Map<Int, List<CameraPath>> {
     }
     val result = linkedMapOf<Int, List<CameraPath>>()
     for (group in groups) {
-        val ordered = group.sortedWith(compareBy<CameraPath> { it.physical != null }.thenBy { it.parent }.thenBy { it.physical.orEmpty() })
-        val rounded = ordered.first().equivalent.roundToInt()
+        val ordered = group.sortedWith(compareBy<CameraPath> { !it.equivalent.isFinite() }.thenBy { it.physical != null }.thenBy { it.parent }.thenBy { it.physical.orEmpty() })
+        val rounded = ordered.first().equivalent.takeIf{it.isFinite()}?.roundToInt()
         // Negative values are opaque IDs for distinct modules with the same rounded field of view.
         // The real equivalent focal length stays on CameraPath and is never fabricated.
-        val key = if (rounded > 0 && rounded !in result) rounded else generateSequence(-1) { it - 1 }.first { it !in result }
+        val key = if (rounded!=null && rounded > 0 && rounded !in result) rounded else generateSequence(-1) { it - 1 }.first { it !in result }
         result[key] = ordered
     }
     return result
