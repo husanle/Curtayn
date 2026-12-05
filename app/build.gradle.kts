@@ -13,8 +13,8 @@ android {
         minSdk = 30
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = if (k80Compat) 2 else 29
-        versionName = if (k80Compat) "0.3.10-k80.2" else "0.3.10-cube.13"
+        versionCode = if (k80Compat) 2 else 30
+        versionName = if (k80Compat) "0.3.10-k80.2" else "0.3.10-cube.14"
         resValue("string", "app_name", if (k80Compat) "Curtayn K80 Compat" else "Curtayn CUBE")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
