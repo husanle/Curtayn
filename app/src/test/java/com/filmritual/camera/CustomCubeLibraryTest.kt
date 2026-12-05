@@ -143,13 +143,15 @@ class CustomCubeLibraryTest {
         assertEquals("good", CustomCubeLibrary(context).load().single().film.label)
     }
 
-    @Test fun plainFilmStillUsesOriginalCurvesAndCustomGrainCanBeZero() {
+    @Test fun plainFilmKeepsItsLutAndFineGrainWhileCustomGrainCanBeZero() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val library = CustomCubeLibrary(context).apply { load() }
         val cube = library.cube(Film.EKTAR)
         assertTrue(cube.size in 2..65)
         assertEquals(0f, FilmRender(Film.EKTAR, 3200, grainAmount = 0f).grain.strength, 0f)
-        assertEquals(Grain.at(100, false), FilmRender(Film.EKTAR, 100).grain)
+        val grain=FilmRender(Film.EKTAR,100).grain
+        assertTrue(grain.strength>0f)
+        assertTrue(grain.size<Grain.at(100,false).size)
         assertEquals("My CUBEs", translate("我的 CUBE", UiLanguage.EN))
     }
 }

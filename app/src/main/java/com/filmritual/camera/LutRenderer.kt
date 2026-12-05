@@ -21,6 +21,11 @@ import androidx.camera.core.SurfaceRequest
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
 import kotlin.random.Random
+import java.io.File
+import android.graphics.RectF
+import android.graphics.Canvas
+import kotlin.math.floor
+import kotlin.math.ceil
 
 class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int, Throwable) -> Unit, private val onFrame: (Int) -> Unit) {
     private val worker = HandlerThread("film-color").apply { start() }
@@ -36,7 +41,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
     private var inputCount = 0
     private var closing = false
     @Volatile var film = FilmRender(Film.EKTAR, Film.EKTAR.iso)
-    private var grainSeed = 0
+    private var grainSeed = Random.nextInt(1,Int.MAX_VALUE)
     @Volatile internal var onLuminance: ((Int, MeteringGrid) -> Unit)? = null
     private var meteredAt = 0L
     private var meterReadbackFailed = false
@@ -82,7 +87,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                             current.use(target)
                             glViewport(0, 0, output.size.width, output.size.height)
                             draw(current, current.previewProgram, GL_TEXTURE_EXTERNAL_OES, oes, outputMatrix, selected,
-                                minOf(output.size.width, output.size.height))
+                                minOf(output.size.width, output.size.height),seed=selected.grainSeed ?: grainSeed)
                             check(eglSwapBuffers(current.display, target)) { "取景输出中断" }
                             onFrame(session)
                             val now = android.os.SystemClock.elapsedRealtime()
@@ -171,6 +176,93 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         executor.execute { callback(runCatching { renderJpeg(jpeg, rotation, selected, edge, imprint) }) }
     }
 
+    internal fun renderToFile(jpeg: ByteArray, transform: PhotoTransform, selected: FilmRender, edge: FilmEdge?,
+        imprint: DateImprint?, output: File, callback: (Result<EncodedPhoto>) -> Unit) {
+        executor.execute {
+            val result = runCatching { renderStream(jpeg, transform, selected, edge, imprint, output) }
+            if(result.isSuccess && selected.grainSeed==null)grainSeed=(grainSeed+1).and(Int.MAX_VALUE)
+            if (result.isFailure) output.delete()
+            callback(result)
+        }
+    }
+
+    /** Only one output band and one GPU tile are resident, even for 200 MP images. */
+    @Suppress("DEPRECATION")
+    private fun renderStream(jpeg: ByteArray, transform: PhotoTransform, selected: FilmRender, edge: FilmEdge?,
+        imprint: DateImprint?, output: File): EncodedPhoto {
+        val decoder = checkNotNull(BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false))
+        try {
+            val current = gpu ?: Gpu().also { gpu = it }
+            current.use(current.buffer)
+            val orientation = PhotoOrientation(decoder.width, decoder.height, transform.rotation)
+            val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
+            val photoLeft = strip?.photoLeft ?: 0
+            val photoTop = strip?.photoTop ?: 0
+            val outputWidth = strip?.width ?: orientation.width
+            val outputHeight = strip?.height ?: orientation.height
+            val photo = RectF(photoLeft.toFloat(), photoTop.toFloat(),
+                (photoLeft + (orientation.width)).toFloat(),
+                (photoTop + (orientation.height)).toFloat())
+            val placement = transform.matrix(decoder.width, decoder.height).apply {
+                postTranslate((photoLeft-0).toFloat(), (photoTop-0).toFloat())
+            }
+            val inverse = android.graphics.Matrix().also { check(placement.invert(it)) }
+            val maxTexture = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE,it,0) }[0]
+            val tile = minOf(1024,maxTexture).also { check(it>0) }
+            val bytes = ByteBuffer.allocateDirect(tile*tile*4)
+            val framebuffer = IntArray(1).also { glGenFramebuffers(1,it,0) }[0]
+            glActiveTexture(GL_TEXTURE0)
+            val input = texture(GL_TEXTURE_2D); val target = texture(GL_TEXTURE_2D)
+            val options = BitmapFactory.Options().apply { inPreferredConfig=Bitmap.Config.ARGB_8888; inPreferredColorSpace=ColorSpace.get(ColorSpace.Named.SRGB) }
+            val seed = selected.grainSeed ?: grainSeed
+            val bandRows = minOf(128,outputHeight)
+            val band = Bitmap.createBitmap(outputWidth,bandRows,Bitmap.Config.ARGB_8888)
+            try {
+                StreamingJpeg(output,outputWidth,outputHeight).use { encoder ->
+                    for (bandTop in 0 until outputHeight step bandRows) {
+                        band.eraseColor(android.graphics.Color.BLACK)
+                        val rows = minOf(bandRows,outputHeight-bandTop)
+                        val canvas = Canvas(band)
+                        canvas.translate(0f,-bandTop.toFloat())
+                        if (strip!=null && edge!=null) canvas.drawFilmStrip(strip,edge)
+                        val area=RectF(0f,bandTop.toFloat(),outputWidth.toFloat(),(bandTop+rows).toFloat())
+                        if (area.intersect(photo)) {
+                            inverse.mapRect(area)
+                            val left=floor(area.left).toInt().coerceIn(0,decoder.width)
+                            val top=floor(area.top).toInt().coerceIn(0,decoder.height)
+                            val right=ceil(area.right).toInt().coerceIn(left,decoder.width)
+                            val bottom=ceil(area.bottom).toInt().coerceIn(top,decoder.height)
+                            val saved=canvas.save();canvas.clipRect(photo);canvas.concat(placement)
+                            for (y in top until bottom step tile) for(x in left until right step tile) {
+                                val region=Rect(x,y,minOf(x+tile,right),minOf(y+tile,bottom))
+                                val source=checkNotNull(decoder.decodeRegion(region,options))
+                                try { glBindTexture(GL_TEXTURE_2D,input);GLUtils.texImage2D(GL_TEXTURE_2D,0,source,0) } finally {source.recycle()}
+                                glBindTexture(GL_TEXTURE_2D,target)
+                                glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,region.width(),region.height(),0,GL_RGBA,GL_UNSIGNED_BYTE,null)
+                                glBindFramebuffer(GL_FRAMEBUFFER,framebuffer)
+                                glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0)
+                                check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE)
+                                glViewport(0,0,region.width(),region.height())
+                                draw(current,current.stillProgram,GL_TEXTURE_2D,input,identity,selected,minOf(decoder.width,decoder.height),x,y,seed)
+                                bytes.clear();glReadPixels(0,0,region.width(),region.height(),GL_RGBA,GL_UNSIGNED_BYTE,bytes)
+                                check(glGetError()==GL_NO_ERROR) { "成片颜色处理失败" };bytes.rewind()
+                                val result=Bitmap.createBitmap(region.width(),region.height(),Bitmap.Config.ARGB_8888)
+                                try {result.copyPixelsFromBuffer(bytes);canvas.drawBitmap(result,x.toFloat(),y.toFloat(),null)}finally{result.recycle()}
+                            }
+                            canvas.restoreToCount(saved)
+                        }
+                        imprint?.let { canvas.drawFilmDateImprint(it,photo,orientation.rotation) }
+                        encoder.write(band,rows)
+                    }
+                    encoder.finish()
+                }
+            } finally {
+                band.recycle();glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,intArrayOf(framebuffer),0);deleteTextures(input,target)
+            }
+            return EncodedPhoto(output,outputWidth,outputHeight)
+        } finally { decoder.recycle() }
+    }
+
     @Suppress("DEPRECATION")
     private fun renderJpeg(jpeg: ByteArray, rotation: Int, selected: FilmRender, edge: FilmEdge?, imprint: DateImprint?): Bitmap {
         val decoder = checkNotNull(BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false))
@@ -186,9 +278,11 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         current.use(current.buffer)
         val width = decoder.width
         val height = decoder.height
-        val seed = ++grainSeed
+        val seed = selected.grainSeed ?: grainSeed
         val max = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE, it, 0) }[0]
         val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
+        val photoLeft = strip?.photoLeft ?: 0
+        val photoTop = strip?.photoTop ?: 0
         val tileSize = minOf(1024, max)
         check(tileSize > 0)
         val bytes = ByteBuffer.allocateDirect(minOf(tileSize, width) * minOf(tileSize, height) * 4)
@@ -196,13 +290,13 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
         }
-        val final = Bitmap.createBitmap(strip?.width ?: orientation.width, strip?.height ?: orientation.height, Bitmap.Config.ARGB_8888)
+        val final = Bitmap.createBitmap(strip?.width ?: orientation.width,
+            strip?.height ?: orientation.height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = android.graphics.Canvas(final)
             if (strip != null) canvas.drawFilmStrip(strip, edge)
             val canvasState = canvas.save()
-            canvas.translate((orientation.shiftX + (strip?.photoLeft ?: 0)).toFloat(),
-                (orientation.shiftY + (strip?.photoTop ?: 0)).toFloat())
+            canvas.translate((orientation.shiftX+photoLeft).toFloat(),(orientation.shiftY+photoTop).toFloat())
             canvas.rotate(orientation.rotation.toFloat())
             glActiveTexture(GL_TEXTURE0)
             val framebuffer = IntArray(1).also { glGenFramebuffers(1, it, 0) }
@@ -246,10 +340,11 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
             }
             canvas.restoreToCount(canvasState)
             imprint?.let { stamp ->
-                val left = (strip?.photoLeft ?: 0).toFloat()
-                val top = (strip?.photoTop ?: 0).toFloat()
+                val left = photoLeft.toFloat()
+                val top = photoTop.toFloat()
                 canvas.drawFilmDateImprint(stamp, android.graphics.RectF(left, top,
-                    left + orientation.width, top + orientation.height), orientation.rotation)
+                    left + (orientation.width), top + (orientation.height)),
+                    orientation.rotation)
             }
             return final
         } catch (error: Throwable) {
@@ -280,13 +375,14 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         glBindTexture(target, image)
         glUniform1i(glGetUniformLocation(program, "cameraImage"), 0)
         glUniform1i(glGetUniformLocation(program, "meterOnly"), if (raw) 1 else 0)
-        glUniform1f(glGetUniformLocation(program, "lookStrength"), selected.strength.coerceIn(0f, 1f))
         glUniform1i(glGetUniformLocation(program, "lutImage"), 1)
         glUniform1i(glGetUniformLocation(program, "grainImage"), 2)
+        glUniform1f(glGetUniformLocation(program, "lookStrength"), selected.strength.coerceIn(0f, 1f))
         glUniformMatrix4fv(glGetUniformLocation(program, "transform"), 1, false, matrix, 0)
         val grain = selected.grain
         glUniform2f(glGetUniformLocation(program, "grain"), grain.strength,
-            (grain.size * shortSide / 1080f).coerceAtLeast(.65f))
+            (grain.size * shortSide / 1080f).coerceAtLeast(.20f))
+        glUniform2f(glGetUniformLocation(program,"grainProfile"),grain.clump,grain.chromatic)
         glUniform2f(glGetUniformLocation(program, "grainOrigin"), left.toFloat(), top.toFloat())
         glUniform1ui(glGetUniformLocation(program, "grainSeed"), seed)
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
@@ -355,20 +451,13 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         }
 
         private fun createGrainTexture(): Int {
-            val side = 512
-            val random = Random(36035)
-            val data = ByteBuffer.allocateDirect(side * side * 2)
-            repeat(data.capacity()) {
-                // The difference of two samples gives a neutral mean and fewer strong outliers.
-                data.put((128 + random.nextInt(128) - random.nextInt(128)).toByte())
-            }
-            data.rewind()
+            val data=ByteBuffer.allocateDirect(PoissonSites.table.size).apply { put(PoissonSites.table);rewind() }
             return texture(GL_TEXTURE_2D).also {
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT)
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, side, side, 0, GL_RG, GL_UNSIGNED_BYTE, data)
-                glGenerateMipmap(GL_TEXTURE_2D)
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST)
+                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST)
+                glPixelStorei(GL_UNPACK_ALIGNMENT,1)
+                glTexImage2D(GL_TEXTURE_2D,0,GL_R8,PoissonSites.quantiles,PoissonSites.rates,0,GL_RED,GL_UNSIGNED_BYTE,data)
+                glPixelStorei(GL_UNPACK_ALIGNMENT,4)
             }
         }
         private fun deleteTextures(vararg ids: Int) = glDeleteTextures(ids.size, ids, 0)
@@ -397,31 +486,62 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                 uniform highp sampler2D grainImage;
                 uniform vec2 grain;
                 uniform vec2 grainOrigin;
+                uniform vec2 grainProfile;
                 uniform highp uint grainSeed;
                 uniform bool meterOnly;
                 uniform float lookStrength;
                 in vec2 uv;
                 out vec4 pixel;
+                uint mixBits(uint word) {
+                    word^=word>>16u;word*=0x7feb352du;word^=word>>15u;word*=0x846ca68bu;return word^(word>>16u);
+                }
+                uint siteBits(ivec2 cell,uint salt) {
+                    return mixBits(uint(cell.x)*0x9e3779b9u ^ uint(cell.y)*0x85ebca6bu ^ salt ^ grainSeed);
+                }
+                float poissonSite(ivec2 cell,uint salt,int row,float rate) {
+                    uint bits=siteBits(cell,salt);
+                    float count=texelFetch(grainImage,ivec2(int(bits&1023u),row),0).r*255.;
+                    return (count-rate)*inversesqrt(rate);
+                }
+                float dyeCloud(vec2 position,uint salt,int row,float rate) {
+                    // Independently jittered dye sites and a short optical Gaussian footprint.
+                    // No smooth value-noise interpolation: that creates large, plastic-looking blobs.
+                    ivec2 cell=ivec2(floor(position));
+                    float sum=0.;float variance=0.;
+                    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) {
+                        ivec2 neighbour=cell+ivec2(x,y);
+                        uint bits=siteBits(neighbour,salt^0x51ed270bu);
+                        vec2 jitter=vec2(float(bits&65535u),float(bits>>16u))/65536.;
+                        vec2 d=vec2(neighbour)+.5+(jitter-.5)*.8-position;
+                        float weight=exp(-dot(d,d)*2.65);
+                        sum+=weight*poissonSite(neighbour,salt,row,rate);variance+=weight*weight;
+                    }
+                    return sum*inversesqrt(max(variance,.001));
+                }
                 void main() {
                     vec3 incoming = texture(cameraImage, uv).rgb;
                     if (meterOnly) { pixel = vec4(incoming, 1.); return; }
                     float edge = float(textureSize(lutImage, 0).x);
                     vec3 coord = (clamp(incoming, 0., 1.)*(edge-1.)+.5)/edge;
                     vec3 color = mix(incoming, texture(lutImage, coord).rgb, lookStrength);
-                    // Use photograph-wide coordinates so independently rendered tiles share one grain field.
-                    vec2 position = gl_FragCoord.xy + grainOrigin;
-                    float phase = float(grainSeed % 997u);
-                    vec2 phaseOffset = phase * vec2(37.13, 19.31);
-                    float textureSizePx = float(textureSize(grainImage, 0).x);
-                    vec2 grainUv = (position / grain.y + phaseOffset) / textureSizePx;
-                    vec2 fineUv = mat2(.96, .28, -.28, .96) * grainUv;
-                    vec2 coarseUv = mat2(.8, .6, -.6, .8) * grainUv / 1.65 + vec2(.371, .137);
-                    float fine = texture(grainImage, fineUv).r - 128. / 255.;
-                    float coarse = texture(grainImage, coarseUv).g - 128. / 255.;
-                    float luma = dot(color, vec3(.2126, .7152, .0722));
-                    float weight = smoothstep(.025, .28, luma) * (1. - .94 * smoothstep(.56, .98, luma));
-                    float density = grain.x * weight * (fine + .22 * coarse);
-                    pixel = vec4(clamp(color * (1. + density), 0., 1.), 1.);
+                    if(grain.x<=0.){pixel=vec4(color,1.);return;}
+                    // Image-wide continuous coordinates: no repeating bitmap, no tile seams.
+                    vec2 p=mat2(.957826,.287348,-.287348,.957826)*(gl_FragCoord.xy+grainOrigin)/grain.y;
+                    float tone=dot(color,vec3(.2126,.7152,.0722));
+                    int row=int(round(clamp(tone,0.,1.)*255.));
+                    float rate=.25+7.75*float(row)/255.;
+                    float clump=grainProfile.x*.32;
+                    float sharedGrain=(dyeCloud(p,0x68bc21ebu,row,rate)+clump*dyeCloud(p*.58+vec2(13.7,51.2),0x92b5a31du,row,rate))/sqrt(1.+clump*clump);
+                    vec3 layers=vec3(poissonSite(ivec2(floor(p)),0x1234abe1u,row,rate),
+                        poissonSite(ivec2(floor(p)),0x79a8bd31u,row,rate),poissonSite(ivec2(floor(p)),0x6ac69a47u,row,rate));
+                    float chroma=grainProfile.y;
+                    vec3 fluctuation=mix(vec3(sharedGrain),layers,chroma)/sqrt((1.-chroma)*(1.-chroma)+chroma*chroma);
+                    float sigma=grain.x*sqrt(min(grain.y,1.));
+                    vec3 positive=clamp(color,vec3(.0001),vec3(.9999));
+                    // Dye-density fluctuation is scanned back through a bounded response.
+                    // The curvature correction keeps mean brightness stable as ISO changes.
+                    vec3 density=log(positive/(1.-positive))+sigma*fluctuation-.5*sigma*sigma*(1.-2.*positive);
+                    pixel=vec4(1./(1.+exp(-density)),1.);
                 }
             """.trimIndent().replace("EXTENSION", extension).replace("SAMPLER", sampler))
             return glCreateProgram().also {

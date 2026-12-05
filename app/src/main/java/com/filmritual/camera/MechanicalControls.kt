@@ -53,7 +53,6 @@ import kotlin.math.atan2
 import kotlin.math.max
 
 private data class LeverSprite(val drawable: Int, val ratio: Float, val hub: Offset)
-private data class DialSprite(val drawable: Int, val window: Offset, val textTilt: Float)
 
 private val Advance.sprite get() = when (this) {
     Advance.NIKON -> LeverSprite(R.drawable.mech_fm2_advance, 2.14f, Offset(.835f, .365f))
@@ -66,14 +65,8 @@ private val Advance.sprite get() = when (this) {
     Advance.AGFA -> LeverSprite(R.drawable.mech_agfa_advance, 1903f / 826f, Offset(.765f, .463f))
 }
 
-private val DialStyle.sprite get() = when (this) {
-    DialStyle.BLACK -> DialSprite(R.drawable.mech_fm2_dial, Offset(.28f, .345f), 23f)
-    DialStyle.SILVER -> DialSprite(R.drawable.mech_silver_dial, Offset(.205f, .334f), 13f)
-    DialStyle.RESIN -> DialSprite(R.drawable.mech_resin_dial, Offset(.252f, .324f), 14f)
-}
-
 internal val Advance.artwork get() = sprite.drawable
-internal val DialStyle.artwork get() = sprite.drawable
+internal val DialStyle.artwork get() = if (this == DialStyle.SILVER) R.drawable.dial_iso_silver_v4 else R.drawable.dial_iso_black_v4
 internal val Shutter.artwork get() = when (this) {
     Shutter.FM2 -> R.drawable.mech_fm2_shutter
     Shutter.LEICA -> R.drawable.mech_m6_shutter
@@ -233,55 +226,6 @@ private fun MechanicalShutter(app: MainActivity, enabled: Boolean, modifier: Mod
 
 @Composable
 private fun IsoDial(app: MainActivity, diameter: Dp, openStops: () -> Unit, modifier: Modifier) {
-    val active = app.roll.phase != Phase.CAPTURING
-    val spec = remember(app.dial) { app.dial.sprite }
-    val digitSize = with(LocalDensity.current) { (diameter * if (app.filmIso >= 1000) .098f else .131f).toSp() }
-    var angle by remember { mutableFloatStateOf(0f) }
-    val shownAngle by animateFloatAsState(angle, spring(dampingRatio = .79f, stiffness = 530f), label = "ASA turn")
-    Box(modifier.size(diameter).clip(CircleShape)
-        .semantics {
-            role = Role.Button
-            contentDescription = app.text("颗粒感光度 ISO ") + app.filmIso
-            if (active) onClick(app.text("选择 ISO 档位")) { openStops(); true } else disabled()
-        }
-        .pointerInput(active) {
-            if (active) detectTapGestures(onTap = { openStops() })
-        }
-        .pointerInput(active) {
-            if (!active) return@pointerInput
-            var rotation = 0f
-            var travel = 0f
-            detectDragGestures(
-                onDragStart = { rotation = 0f; travel = 0f },
-                onDragEnd = { angle = 0f },
-                onDragCancel = { angle = 0f }
-            ) { change, drag ->
-                change.consume()
-                val axis = Offset(size.width * .5f, size.height * .5f)
-                val motion = if ((change.previousPosition - axis).getDistance() < size.width * .18f) {
-                    drag.x * 180f / size.width
-                } else {
-                    turn(change.previousPosition, change.position, axis).coerceIn(-47f, 47f)
-                }
-                rotation += motion
-                travel += motion
-                angle = (travel * .43f).coerceIn(-23f, 23f)
-                while (abs(rotation) >= 23f) {
-                    val direction = if (rotation > 0f) 1 else -1
-                    app.stepIso(direction)
-                    rotation -= direction * 23f
-                }
-            }
-        }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = shownAngle }) {
-            Image(painterResource(spec.drawable), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-            Box(Modifier.offset(diameter * (spec.window.x - .124f), diameter * (spec.window.y - .073f))
-                .size(diameter * .248f, diameter * .146f).graphicsLayer { rotationZ = spec.textTilt },
-                contentAlignment = Alignment.Center) {
-                FilmText(app.filmIso.toString(), color = Color(0xffe3e0d6), fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold, fontSize = digitSize,
-                    maxLines = 1, softWrap = false)
-            }
-        }
-    }
+    SensitivityDial(app.filmIso, app.dial, app.roll.phase != Phase.CAPTURING,
+        app::chooseIso, openStops, modifier.size(diameter).clip(CircleShape))
 }

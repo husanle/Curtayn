@@ -18,3 +18,5 @@ local.properties
 /Curtayn-Duo-LUTs.zip
 
 __pycache__/
+
+.cxx/

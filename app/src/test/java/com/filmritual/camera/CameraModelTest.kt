@@ -142,8 +142,8 @@ class CameraModelTest {
     }
 
     @Test fun isoDetentsAndGrainIncreaseWithSpeed() {
-        assertEquals(400, adjacentIso(200, 1))
-        assertEquals(200, adjacentIso(400, -1))
+        assertEquals(250, adjacentIso(200, 1))
+        assertEquals(320, adjacentIso(400, -1))
         assertEquals(100, adjacentIso(80, 1))
         assertNull(adjacentIso(3200, 1))
         assertNull(adjacentIso(25, -1))

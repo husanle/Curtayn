@@ -483,7 +483,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                     }
                     2 -> {
                         for (dial in DialStyle.entries) {
-                            Choice(dial.title, "ASA 刻度窗", app.dial == dial, dial.artwork) { app.chooseDial(dial) }
+                            Choice(dial.title, "ASA 刻度盘", app.dial == dial, dial.artwork) { app.chooseDial(dial) }
                         }
                         TextButton(app::hearDial) { FilmText("试听 ISO 卡点") }
                     }
@@ -493,13 +493,14 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         }
                     }
                     4 -> {
-                        app.camera.stillSize?.let { size ->
-                            FilmText("镜头拍摄尺寸  ${maxOf(size.width, size.height)} × ${minOf(size.width, size.height)}",
+                        (app.camera.maximumSize ?: app.camera.stillSize)?.let { size ->
+                            FilmText("当前开放最大尺寸  ${maxOf(size.width, size.height)} × ${minOf(size.width, size.height)}",
                                 color = paper, fontSize = 13.sp)
                         }
                         app.saved?.let { last ->
                             FilmText("最近成片  ${last.width} × ${last.height}", color = muted, fontSize = 12.sp)
                         }
+                        FilmGrainSettings(app)
                         Toggle("35mm 胶片齿孔", app.filmEdges, app::toggleFilmEdges)
                         FilmText("随胶卷印上片名、已核对的型号代码、冲洗标记和帧号。即显片保留原画幅。",
                             color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))

@@ -30,6 +30,7 @@ internal fun lookupCountry(): String? = runCatching {
 
 internal fun translate(value: String, language: UiLanguage): String {
     if (language == UiLanguage.ZH) return value
+    renderingTranslations[value]?.let{return it}
     updateTranslations[value]?.let { return it }
     cameraAssistTranslations[value]?.let { return it }
     cameraCompatibilityTranslations[value]?.let { return it }

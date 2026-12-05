@@ -138,6 +138,8 @@ class MainActivity : ComponentActivity() {
         private set
     var cubeStrength by mutableStateOf(1f)
         private set
+    var filmGrainAmount by mutableStateOf(1f)
+        private set
     var cubeGrain by mutableStateOf(0f)
         private set
     fun cubeInput(film: Film) = cubeLibrary.find(film)?.input
@@ -196,6 +198,7 @@ class MainActivity : ComponentActivity() {
         filmEdges = preferences.getBoolean("filmEdges", false)
         cubeStrength = preferences.getFloat("cubeStrength", 1f).coerceIn(0f, 1f)
         cubeGrain = preferences.getFloat("cubeGrain", 0f).coerceIn(0f, 1f)
+        filmGrainAmount = preferences.getFloat("filmGrainAmount",1f).takeIf(Float::isFinite)?.coerceIn(0f,2f) ?: 1f
         feedback.intensity = hapticStrength
         audio = preferences.getBoolean("audio", true)
         motionEnabled = preferences.getBoolean("motion", true)
@@ -468,9 +471,14 @@ class MainActivity : ComponentActivity() {
     private fun currentRender(): FilmRender {
         val selected = picker ?: roll.film
         return FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,
-            if (selected.isCustomCube) cubeStrength else 1f, if (selected.isCustomCube) cubeGrain else 1f)
+            if (selected.isCustomCube) cubeStrength else 1f, if (selected.isCustomCube) cubeGrain else filmGrainAmount)
     }
     private fun previewFilm() { pipeline?.setFilm(currentRender()) }
+    fun changeFilmGrainAmount(value: Float) {
+        if(roll.phase==Phase.CAPTURING || !value.isFinite())return
+        filmGrainAmount=value.coerceIn(0f,2f)
+        preferences.edit().putFloat("filmGrainAmount",filmGrainAmount).apply();previewFilm()
+    }
     fun pickCubes() {
         if (!libraryReady || importingCubes || roll.phase == Phase.CAPTURING) return
         runCatching { cubePicker.launch(arrayOf("*/*")) }.onFailure {
@@ -585,7 +593,7 @@ class MainActivity : ComponentActivity() {
                 lookArrangement.used(render.film.key)
                 saved = it
                 notice = "${it.width} × ${it.height}"
-            }.onFailure { error -> notice = if (error is MaximumResolutionException) "该镜头未返回最高分辨率，请重试" else "保存失败，可重拍" }
+            }.onFailure { error -> notice = when(error){is MaximumResolutionException -> "该镜头未返回最高分辨率，请重试";is HighResolutionCaptureException -> error.message;else -> "保存失败，可重拍"} }
         }) ?: false
         if (!accepted) roll = roll.complete(false)
     }

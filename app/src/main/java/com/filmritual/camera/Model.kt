@@ -2,6 +2,7 @@ package com.filmritual.camera
 
 import java.io.Reader
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 data class Film(
@@ -63,25 +64,31 @@ data class Film(
 
 data class FilmLook(val saturation: Float, val contrast: Float, val fade: Float, val warmth: Float, val green: Float)
 
-val isoStops = listOf(25, 50, 64, 80, 100, 125, 160, 200, 400, 800, 1600, 3200)
+val isoStops = listOf(25,32,40,50,64,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200)
 
 fun adjacentIso(current: Int, direction: Int): Int? =
     if (direction > 0) isoStops.firstOrNull { it > current } else isoStops.lastOrNull { it < current }
 
-data class Grain(val strength: Float, val size: Float) {
+data class Grain(val strength: Float, val size: Float, val clump: Float = .28f, val chromatic: Float = .14f) {
     companion object {
         fun at(iso: Int, mono: Boolean): Grain {
             val stops = (ln(iso.coerceIn(25, 3200) / 100.0) / ln(2.0)).toFloat()
             return Grain(
-                (.060f + .012f * stops) * if (mono) 1.10f else 1f,
-                .94f + .071f * stops
+                (.036f * 1.48f.pow(stops)).coerceIn(.012f,.255f) * if (mono) 1.15f else 1f,
+                (.68f * 1.32f.pow(stops)).coerceIn(.42f,3.8f),
+                if(mono).37f else .24f, if(mono)0f else .14f
             )
         }
     }
 }
 
-data class FilmRender(val film: Film, val iso: Int, val strength: Float = 1f, val grainAmount: Float = 1f) {
-    val grain = Grain.at(iso, film.monochrome).let { it.copy(strength = it.strength * grainAmount.coerceIn(0f, 1f)) }
+data class FilmRender(val film: Film, val iso: Int, val strength: Float = 1f, val grainAmount: Float = 1f,
+    val grainSeed: Int? = null) {
+    val grain = Grain.at(iso, film.monochrome).let { base ->
+        val profile=GrainProfile.forFilm(film)
+        base.copy(strength=base.strength*profile.density*grainAmount.coerceIn(0f,2f),size=base.size*profile.radius,
+            clump=profile.clumping,chromatic=if(film.monochrome)0f else profile.chromatic)
+    }
 }
 
 enum class Finder(val title: String, val style: String, val defaultShutter: Shutter) {
