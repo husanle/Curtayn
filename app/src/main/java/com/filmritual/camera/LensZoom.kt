@@ -25,7 +25,7 @@ internal fun nativeLensLabels(native: Set<Int>, main: Int?, front: Boolean = fal
     return ordered.associateWith { focal ->
         val group = groups.entries.first { focal in it.value }
         group.key + if (group.value.size > 1) " ${group.value.indexOf(focal) + 1}" else ""
-    }
+    } + native.filter{!equivalent(it).isFinite()}.sorted().mapIndexed{index,key->key to if(key==main)"主摄" else "镜头 ${index+1}"}.toMap()
 }
 
 internal fun CameraState.lensLabel(focal: Int? = current): String = lensLabels[focal]

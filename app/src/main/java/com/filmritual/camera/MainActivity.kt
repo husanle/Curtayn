@@ -110,8 +110,10 @@ class MainActivity : ComponentActivity() {
         private set
     var filmEdges by mutableStateOf(false)
         private set
-    var audio by mutableStateOf(true)
-        private set
+    private var audioState by mutableStateOf(true)
+    var audio: Boolean
+        get()=audioState
+        private set(value){audioState=value;if(::feedback.isInitialized)feedback.audioEnabled=value}
     var motionEnabled by mutableStateOf(true)
         private set
     var shaky by mutableStateOf(false)
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         preview = PreviewView(this).apply {
+            isSoundEffectsEnabled=false
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FIT_CENTER
         }
@@ -204,6 +207,8 @@ class MainActivity : ComponentActivity() {
         motionEnabled = preferences.getBoolean("motion", true)
         permitted = hasCamera()
         setContent {
+            val feedbackView=androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect { feedbackView.isSoundEffectsEnabled=false }
             val language = uiLanguage
             CompositionLocalProvider(LocalTranslator provides { value -> translate(value, language) }) { CameraScreen(this) }
         }
