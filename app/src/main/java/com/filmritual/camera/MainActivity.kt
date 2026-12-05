@@ -157,6 +157,8 @@ class MainActivity : ComponentActivity() {
         private set
     var digitalGrain by mutableStateOf(0f)
         private set
+    var filmGrainAmount by mutableStateOf(1f)
+        private set
     private var directBusy by mutableStateOf(false)
     var directFrames by mutableIntStateOf(0)
         private set
@@ -273,6 +275,7 @@ class MainActivity : ComponentActivity() {
         digitalCamera = enumOr(preferences.getString("digitalCamera", null), DigitalCamera.GR3)
         digitalStrength = preferences.getFloat("digitalStrength", 1f).coerceIn(0f, 1f)
         digitalGrain = preferences.getFloat("digitalGrain", 0f).coerceIn(0f, 1f)
+        filmGrainAmount = preferences.getFloat("filmGrainAmount",1f).takeIf(Float::isFinite)?.coerceIn(0f,2f) ?: 1f
         directFrames = preferences.getInt("digitalFrames", 0)
         instantFrames = preferences.getInt("instantFrames", 0)
         instantCamera = enumOr(preferences.getString("instantCamera", null), InstantCamera.MINI90)
@@ -556,13 +559,18 @@ class MainActivity : ComponentActivity() {
     private fun currentRender(): FilmRender {
         val selected = picker ?: activeFilm
         return when (medium) {
-            RecordingMedium.FILM -> FilmRender(selected, if (selected == roll.film) filmIso else selected.iso)
+            RecordingMedium.FILM -> FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,grainAmount=filmGrainAmount)
             RecordingMedium.INSTANT -> FilmRender(selected, selected.iso, grainAmount = .45f, instantFrame = true,
                 instantFormat = instantCamera.format, instantRotation = camera.deviceRotation * 90)
             RecordingMedium.SD -> FilmRender(selected, 100, digitalStrength, digitalGrain)
         }
     }
     private fun previewFilm() { pipeline?.setFilm(currentRender()) }
+    fun changeFilmGrainAmount(value: Float) {
+        if(busy || !value.isFinite())return
+        filmGrainAmount=value.coerceIn(0f,2f)
+        preferences.edit().putFloat("filmGrainAmount",filmGrainAmount).apply();previewFilm()
+    }
     fun cancelPicker() { picker = null; previewFilm() }
     fun load() {
         val selected = picker ?: return
@@ -667,7 +675,11 @@ class MainActivity : ComponentActivity() {
                 saved = it
                 if (captureMedium == RecordingMedium.INSTANT) instantSaved = it
                 notice = "${it.width} × ${it.height}"
-            }.onFailure { error -> notice = if (error is MaximumResolutionException) "该镜头未返回最高分辨率，请重试" else "保存失败，可重拍" }
+            }.onFailure { error -> notice = when(error) {
+                is MaximumResolutionException -> "该镜头未返回最高分辨率，请重试"
+                is HighResolutionCaptureException -> error.message
+                else -> "保存失败，可重拍"
+            } }
         }) ?: false
         if (!accepted) {
             if (captureMedium == RecordingMedium.FILM) roll = roll.complete(false) else directBusy = false
@@ -690,7 +702,7 @@ class MainActivity : ComponentActivity() {
         if (!libraryReady || busy) return
         quickSetups.save(index, QuickSetup(name, medium, when (medium) {
             RecordingMedium.FILM -> shutter.name; RecordingMedium.INSTANT -> instantCamera.name; RecordingMedium.SD -> digitalCamera.name
-        }, activeFilm.key, mapOf("iso" to filmIso.toString(), "strength" to digitalStrength.toString(), "grain" to digitalGrain.toString(),
+        }, activeFilm.key, mapOf("iso" to filmIso.toString(), "strength" to digitalStrength.toString(), "grain" to digitalGrain.toString(), "filmGrain" to filmGrainAmount.toString(),
             "shutter" to shutter.name, "dial" to dial.name, "finder" to finder.name, "advance" to advance.name,
             "brandLocked" to brandLocked.toString(), "metering" to meteringMode.name, "imprint" to imprintStyle.name,
             "imprintTime" to imprintTime.toString(), "imprintBrightness" to imprintBrightness.toString(),
@@ -728,6 +740,7 @@ class MainActivity : ComponentActivity() {
         filmIso = number("iso", chosen.iso.toFloat()).toInt().coerceIn(25, 3200)
         digitalStrength = number("strength", digitalStrength).coerceIn(0f, 1f)
         digitalGrain = number("grain", digitalGrain).coerceIn(0f, 1f)
+        filmGrainAmount = number("filmGrain",filmGrainAmount).coerceIn(0f,2f)
         meteringMode = enumOr(fields["metering"], meteringMode)
         imprintStyle = enumOr(fields["imprint"], imprintStyle)
         imprintTime = flag("imprintTime", imprintTime)
@@ -746,6 +759,7 @@ class MainActivity : ComponentActivity() {
         preferences.edit().putString("shutter", shutter.name).putString("dial", dial.name).putBoolean("brandLocked", brandLocked)
             .putString("finder", finder.name).putString("advance", advance.name).putBoolean("autoAdvance", autoAdvance)
             .putFloat("digitalStrength", digitalStrength).putFloat("digitalGrain", digitalGrain)
+            .putFloat("filmGrainAmount",filmGrainAmount)
             .putString("digitalLook-${digitalCamera.name}", digitalFilm?.key).putString("instantFilm", instantFilm.key)
             .putString("instantLook-${instantCamera.name}", instantFilm.key).putInt("instantFrames", instantFrames)
             .putString("meteringMode", meteringMode.name).putString("imprintStyle", imprintStyle.name)

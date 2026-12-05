@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.core.content.res.ResourcesCompat
 import java.util.Locale
 import kotlin.math.*
 
@@ -38,7 +39,9 @@ internal fun dialArcDelta(previous: Offset, current: Offset, center: Offset, wid
 @Composable
 internal fun ExposureDial(value: Float, range: ExposureDialRange, design: ExposureDialDesign, enabled: Boolean,
     onChange: (Float) -> Unit, modifier: Modifier = Modifier, innerFraction: Float = 0f, drawBase: Boolean = true) {
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
+    val font = remember(resources) { ResourcesCompat.getFont(context, R.font.barlow_semicondensed_medium) ?: Typeface.DEFAULT }
     val bitmap = remember(resources, design.artwork, drawBase) { if (drawBase) BitmapFactory.decodeResource(resources, design.artwork,
         BitmapFactory.Options().apply { inSampleSize = 2 }).asImageBitmap() else null }
     val current by rememberUpdatedState(value)
@@ -99,27 +102,14 @@ internal fun ExposureDial(value: Float, range: ExposureDialRange, design: Exposu
                 }
                 canvas.save(); canvas.rotate(value * design.degreesPerEv * design.direction, cx, cy)
                 p.alpha = if (enabled) 255 else 165
-                bitmap?.let { canvas.drawBitmap(it.asAndroidBitmap(), null, RectF(cx-w*.49f,cy-w*.49f,cx+w*.49f,cy+w*.49f),p) }
+                bitmap?.let { canvas.drawBitmap(it.asAndroidBitmap(), null, RectF(cx-w*.55f,cy-w*.55f,cx+w*.55f,cy+w*.55f),p) }
                 canvas.restore()
-                val brightInk = ((design.ink shr 16 and 255) + (design.ink shr 8 and 255) + (design.ink and 255)) > 450
-                p.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                p.typeface = font
                 p.textAlign = Paint.Align.LEFT
-                p.textSize = w * if (hole > 0) .102f else .123f
+                p.textSize = w * if (hole > 0) .092f else .123f
                 p.strokeCap = Paint.Cap.SQUARE
                 fun engrave(path: Path, faded: Boolean) {
-                    val alpha = if (!enabled) 135 else if (faded) 85 else 255
-                    p.shader = null; p.alpha = alpha
-                    p.style = Paint.Style.STROKE; p.strokeWidth = w * .013f
-                    p.color = 0xff030403.toInt()
-                    canvas.save(); canvas.translate(w*.003f,w*.004f); canvas.drawPath(path,p); canvas.restore()
-                    p.strokeWidth = w * .006f; p.color = if (brightInk) 0xff96958c.toInt() else 0xfff8f6e8.toInt()
-                    p.alpha = (alpha * .66f).toInt()
-                    canvas.save(); canvas.translate(-w*.003f,-w*.003f); canvas.drawPath(path,p); canvas.restore()
-                    p.style = Paint.Style.FILL; p.alpha = alpha
-                    p.shader = LinearGradient(0f,cy-w*.45f,0f,cy+w*.45f,
-                        if (brightInk) intArrayOf(0xfffaf7e8.toInt(),design.ink.toInt(),0xffb3b0a1.toInt())
-                        else intArrayOf(0xff151613.toInt(),design.ink.toInt(),0xff3f4038.toInt()),null,Shader.TileMode.CLAMP)
-                    canvas.drawPath(path,p); p.shader = null
+                    canvas.drawMachinedCut(path,w,design.ink.toInt(),if(!enabled)135 else if(faded)85 else 255)
                 }
                 val rotation = value * design.degreesPerEv * design.direction
                 for (third in -9..9) {
@@ -127,24 +117,22 @@ internal fun ExposureDial(value: Float, range: ExposureDialRange, design: Exposu
                     val angle = design.indexAngle - ev * design.degreesPerEv * design.direction + rotation
                     val radians = Math.toRadians(angle.toDouble())
                     val faded = range.supported && (ev < range.minimum-.01f || ev > range.maximum+.01f)
-                    val r1 = w * if (third % 3 == 0) { if (hole>0) .425f else .375f } else .437f
-                    val r2 = w * .461f
+                    val r1 = w * if (third % 3 == 0) { if (hole>0) .414f else .361f } else if(hole>0).423f else .395f
+                    val r2 = w * if(hole>0).438f else .417f
                     val tick = Path().apply {
-                        moveTo(cx+cos(radians).toFloat()*r1,cy+sin(radians).toFloat()*r1)
-                        lineTo(cx+cos(radians).toFloat()*r2,cy+sin(radians).toFloat()*r2)
+                        val halfWidth = w * if(third % 3 == 0) .0065f else .003f
+                        addRect(cx-halfWidth,cy-r2,cx+halfWidth,cy-r1,Path.Direction.CW)
+                        transform(android.graphics.Matrix().apply { setRotate(angle+90,cx,cy) })
                     }
-                    // Recessed tick: dark cut, one highlighted edge, then the filled incision.
-                    p.style = Paint.Style.STROKE; p.strokeWidth = w * if (third%3==0) .018f else .007f
-                    p.color = 0xff030403.toInt(); p.alpha = if (enabled) 230 else 130; canvas.drawPath(tick,p)
-                    p.strokeWidth *= .64f; p.color = design.ink.toInt(); p.alpha = if (faded) 80 else if (enabled) 255 else 150
-                    canvas.save();canvas.translate(-w*.002f,-w*.002f);canvas.drawPath(tick,p);canvas.restore()
+                    engrave(tick,faded)
                     if (third%3==0) {
-                        val radius = w * if (hole>0) .377f else .295f
+                        val radius = w * if (hole>0) .363f else .277f
                         val x = cx+cos(radians).toFloat()*radius; val y = cy+sin(radians).toFloat()*radius
                         val label = when { third>0 -> "+${third/3}"; third<0 -> "−${-third/3}"; else -> "0" }
                         val baseline = y-(p.fontMetrics.ascent+p.fontMetrics.descent)/2
                         val glyph = Path(); p.getTextPath(label,0,label.length,x-p.measureText(label)/2,baseline,glyph)
-                        canvas.save();canvas.rotate(angle+90,x,y);engrave(glyph,faded);canvas.restore()
+                        glyph.transform(android.graphics.Matrix().apply { setRotate(angle+90,x,y) })
+                        engrave(glyph,faded)
                     }
                 }
                 if (hole>0) {
@@ -154,10 +142,7 @@ internal fun ExposureDial(value: Float, range: ExposureDialRange, design: Exposu
                     canvas.drawCircle(cx,cy,hole+w*.011f,p)
                 }
                 canvas.restoreToCount(saved)
-                p.shader=null;p.alpha=if(enabled)255 else 150;p.style=Paint.Style.STROKE
-                p.color=design.accent.toInt();p.strokeWidth=w*.022f
-                canvas.save();canvas.rotate(design.indexAngle+90,cx,cy)
-                canvas.drawLine(cx,cy-w*.465f,cx,cy-w*.499f,p);canvas.restore()
+                canvas.drawBodyIndex(cx,cy,w,design.indexAngle,design.accent.toInt(),enabled)
             }
         }
     }

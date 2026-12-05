@@ -44,4 +44,5 @@ internal fun cameraEquivalent(focal: Float?, sensorWidth: Float?, sensorHeight: 
 internal class MaximumResolutionException : IllegalStateException("Camera did not return the requested maximum JPEG resolution")
 internal fun jpegMeetsMaximum(actual: Size, expected: Size?): Boolean =
     actual.width > 0 && actual.height > 0 && (expected == null ||
-        (expected.width > 0 && expected.height > 0 && actual.width.toLong() * actual.height >= expected.width.toLong() * expected.height))
+        (expected.width > 0 && expected.height > 0 && maxOf(actual.width,actual.height)>=maxOf(expected.width,expected.height) &&
+            minOf(actual.width,actual.height)>=minOf(expected.width,expected.height)))

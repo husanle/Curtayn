@@ -228,11 +228,8 @@ private fun HardwarePlate(app: MainActivity, dial: () -> Unit) {
     val asset = if (instant) "duo/instant-plate.png" else "duo/${app.digitalCamera.plate}"
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
         AssetArt(asset, null, Modifier.matchParentSize(), ContentScale.FillBounds)
-        val styleMount = app.digitalCamera.styleMount
-        Canvas(Modifier.matchParentSize()) {
-            drawIntoCanvas { output -> drawSelectorScale(output.nativeCanvas, size.width * styleMount.x,
-                size.height * styleMount.y, size.height * styleMount.diameter * .34f, 0f, app.digitalStrength) }
-        }
+        // The SD route has no simulated ISO control. Keep the existing body artwork;
+        // LUT selection and strength remain in the colour-mode panel.
         val exposureMount = app.digitalCamera.exposureMount
         val exposureSize = maxHeight * exposureMount.diameter
         MountedExposureDial(app, Modifier.offset(maxWidth * exposureMount.x - exposureSize / 2,
