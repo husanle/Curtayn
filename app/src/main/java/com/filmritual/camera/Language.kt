@@ -121,6 +121,15 @@ private val translatedPhrases = (translations + updateTranslations + duoTranslat
     "深色缎面金属" to "Dark satin metal", "浅银缎面与皮纹" to "Silver satin & leather", "冷银拉丝与黑皮纹" to "Brushed silver & black leather",
     "暖银缎面与黑皮纹" to "Warm silver & black leather", "石墨漆与细纹蒙皮" to "Graphite & fine leather",
     "银色金属与粗纹蒙皮" to "Silver & textured leather", "哑光树脂" to "Matte resin", "修图" to "retouch",
-    "颗粒感光度 ISO " to "Grain ISO ", "选择 ISO 档位" to "Choose ISO", "过片拨杆 " to "Advance lever ", "拍照" to "Take photo"
+    "颗粒感光度 ISO " to "Grain ISO ", "选择 ISO 档位" to "Choose ISO", "过片拨杆 " to "Advance lever ", "拍照" to "Take photo",
+    "管理导入" to "Manage imports", "搜索导入的 LUT" to "Search imported LUTs", "已选择 " to "Selected ",
+    "取消全选" to "Clear selection", "取消选择" to "Cancel selection", "全选" to "Select all", "删除所选" to "Delete selected",
+    "删除照片" to "Delete photos", " 张照片？此操作无法撤销。" to " photos? This cannot be undone.",
+    "部分照片未能删除，请重试" to "Some photos could not be deleted. Try again.", "已取消删除" to "Deletion cancelled",
+    "删除需要系统授权，请重试" to "System approval is required to delete. Try again.",
+    "还没有导入的 LUT" to "No imported LUTs yet", "没有匹配的 LUT" to "No matching LUTs",
+    "仅管理自己导入的 LUT，内置滤镜和手机源文件会保留。" to "Manage your imports. Built-in looks and source files are kept.",
+    "删除已导入的 CUBE？手机中的源文件会保留。" to "Delete the imported CUBE files? Source files will be kept.",
+    "部分 CUBE 未能删除，请重试" to "Some CUBE files could not be deleted. Try again."
 ))
 private val phrasePattern = Regex(translatedPhrases.keys.sortedByDescending(String::length).joinToString("|") { Regex.escape(it) })

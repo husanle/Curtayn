@@ -62,6 +62,13 @@ internal val shape = RoundedCornerShape(10.dp)
 internal val mono = FontFamily.Monospace
 
 @Composable
+internal fun CurtaynTheme(colorScheme: ColorScheme, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = colorScheme) {
+        CompositionLocalProvider(LocalContentColor provides paper, content = content)
+    }
+}
+
+@Composable
 fun CameraScreen(app: MainActivity) {
     if (!app.entered) { MediaShelf(app); return }
     var settings by remember { mutableStateOf(false) }
@@ -74,11 +81,11 @@ fun CameraScreen(app: MainActivity) {
     val scheme = darkColorScheme(primary = brass, onPrimary = ink, background = ink, onBackground = paper,
         surface = deck, onSurface = paper, outline = line, secondary = muted)
     val shutterBlocked = settings || info || original != null || app.picker != null ||
-        app.digitalPicker || app.importing || app.inputHelp != null || app.cubeToDelete != null || app.albumOpen
+        app.digitalPicker || app.importing || app.inputHelp != null || app.cubeToDelete != null || app.albumOpen || app.lutManagerOpen
     SideEffect { app.hardwareShutterBlocked = shutterBlocked }
     DisposableEffect(app) { onDispose { app.hardwareShutterBlocked = true } }
     val textures = rememberBodyTextures()
-    MaterialTheme(colorScheme = scheme) {
+    CurtaynTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(ink)) {
             CameraBody(app.bodyFinish, textures, Modifier.matchParentSize())
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 4.dp)) {
@@ -105,13 +112,14 @@ fun CameraScreen(app: MainActivity) {
 
             }
         }
-        if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum)
+        if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum, app::photosDeleted)
         if (settings) SettingsDialog(app) { settings = false }
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
         ImportResultDialog(app)
         InputHelpDialog(app)
-    DeleteCubeDialog(app)
+        ImportedLutManager(app)
+        DeleteCubeDialog(app)
     }
 }
 
@@ -559,6 +567,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
             }
             HorizontalDivider(color = line)
             Toggle("声音总开关", app.audio, app::toggleAudio)
+            Control("管理导入", { app.showLutManager(true) }, enabled = !app.importing && !app.busy)
             if(!app.audio && app.camera.systemSoundRequired)FilmText("设备要求播放系统快门声",color=muted,fontSize=11.sp)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             if (app.haptics) {
@@ -587,8 +596,8 @@ internal fun Choice(label: String, detail: String, selected: Boolean, artwork: I
 
 @Composable
 internal fun Toggle(label: String, checked: Boolean, changed: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        FilmText(label, Modifier.weight(1f), fontSize = 13.sp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        FilmText(label, Modifier.weight(1f), color = paper, fontSize = 14.sp)
         Switch(checked, changed)
     }
 }

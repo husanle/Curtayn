@@ -8,6 +8,15 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal data class AlbumPhoto(val uri: Uri, val name: String)
@@ -58,29 +68,54 @@ internal fun readOwnAlbum(context: Context): List<AlbumPhoto> {
     return result
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoAlbum(start: Uri?, close: () -> Unit) {
+internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) -> Unit = {}) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf<List<AlbumPhoto>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var selected by remember(start) { mutableStateOf(start) }
+    var selecting by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(emptySet<Uri>()) }
+    var confirm by remember { mutableStateOf(emptyList<Uri>()) }
+    var deleting by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var consentUris by remember { mutableStateOf(emptyList<Uri>()) }
+    val scope = rememberCoroutineScope()
+    val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) onDeleted(consentUris.toSet())
+        else notice = "已取消删除"
+        consentUris = emptyList(); deleting = false; checked = emptySet(); retry++
+    }
     LaunchedEffect(retry) {
         failed = false
         val result = withContext(Dispatchers.IO) { runCatching { readOwnAlbum(context) } }
         photos = result.getOrElse { failed = true; emptyList() }
+        val remaining = photos.orEmpty().mapTo(mutableSetOf()) { it.uri }
+        checked = checked.intersect(remaining)
+        if (selected !in remaining) selected = photos.orEmpty().firstOrNull { it.uri.lastPathSegment == selected?.lastPathSegment }?.uri
     }
-    fun back() { if (selected != null) selected = null else close() }
+    fun back() { if (deleting) return; if (selected != null) selected = null else if (selecting) { selecting = false; checked = emptySet() } else close() }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BackHandler(onBack = ::back)
         Column(Modifier.fillMaxSize().background(Color(0xff101110)).safeDrawingPadding().padding(10.dp).testTag("photo-album")) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Control("相册", { selected = null })
                 Spacer(Modifier.weight(1f))
-                FilmText((photos?.size ?: 0).toString(), color = muted, fontSize = 12.sp)
+                if (selected == null) Control(if (selecting) "取消选择" else "选择", {
+                    selecting = !selecting; checked = emptySet()
+                }, enabled = !deleting && !photos.isNullOrEmpty())
                 Spacer(Modifier.width(10.dp))
-                Control("关闭", close)
+                Control("关闭", close, enabled = !deleting)
             }
+            if (selecting && selected == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FilmText("已选择 ${checked.size} / ${photos?.size ?: 0}", Modifier.weight(1f), color = paper, fontSize = 13.sp)
+                Control(if (checked.size == photos?.size) "取消全选" else "全选", {
+                    checked = if (checked.size == photos?.size) emptySet() else photos.orEmpty().mapTo(mutableSetOf()) { it.uri }
+                }, enabled = !deleting)
+            }
+            notice?.let { FilmText(it, color = brass, fontSize = 12.sp) }
             val current = selected
             if (current != null) {
                 AlbumImage(current, true, Modifier.weight(1f).fillMaxWidth())
@@ -88,6 +123,7 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     Control("上一张", { photos?.getOrNull(index - 1)?.let { selected = it.uri } }, enabled = index > 0)
+                    Control("删除", { confirm = listOf(current) }, enabled = !deleting, selected = true)
                     FilmText(if (index >= 0) "${index + 1} / ${photos?.size}" else "", color = muted, fontSize = 12.sp)
                     Control("下一张", { photos?.getOrNull(index + 1)?.let { selected = it.uri } }, enabled = index >= 0 && index < (photos?.lastIndex ?: 0))
                 }
@@ -100,12 +136,39 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit) {
             } else LazyVerticalGrid(GridCells.Adaptive(92.dp), Modifier.weight(1f).padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(photos.orEmpty(), key = { it.uri.toString() }) { photo ->
-                    Box(Modifier.aspectRatio(1f).clickable(role = Role.Button, onClickLabel = photo.name) { selected = photo.uri }) {
+                    Box(Modifier.aspectRatio(1f).testTag("album-photo-${photo.uri.lastPathSegment}")
+                        .border(if (photo.uri in checked) 3.dp else 0.dp, brass)
+                        .combinedClickable(role = Role.Button, onClickLabel = photo.name,
+                            onLongClick = { selecting = true; checked = checked + photo.uri },
+                            onClick = { if (selecting) checked = if (photo.uri in checked) checked - photo.uri else checked + photo.uri else selected = photo.uri })) {
                         AlbumImage(photo.uri, false, Modifier.fillMaxSize())
+                        if (selecting) FilmText(if (photo.uri in checked) "✓" else "○", Modifier.align(Alignment.TopEnd).background(ink).padding(5.dp), color = brass, fontSize = 19.sp)
                     }
                 }
             }
+            if (selecting && selected == null) Control(if (deleting) "正在删除…" else "删除所选 (${checked.size})",
+                { confirm = checked.toList() }, selected = true, enabled = !deleting && checked.isNotEmpty())
         }
+        if (confirm.isNotEmpty()) AlertDialog(onDismissRequest = { if (!deleting) confirm = emptyList() },
+            title = { FilmText("删除照片", color = paper) },
+            text = { FilmText("删除 ${confirm.size} 张照片？此操作无法撤销。", color = paper) },
+            confirmButton = { TextButton({
+                val requested = confirm; confirm = emptyList(); deleting = true; notice = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { runCatching { deleteAlbumPhotos(context, requested) } }
+                    result.onSuccess { removed ->
+                        onDeleted(removed.deleted)
+                        if (removed.failed.isNotEmpty()) notice = "部分照片未能删除，请重试"
+                        if (removed.consent.isNotEmpty()) {
+                            consentUris = removed.consent
+                            runCatching { consentLauncher.launch(IntentSenderRequest.Builder(MediaStore.createDeleteRequest(context.contentResolver, removed.consent).intentSender).build()) }
+                                .onFailure { notice = "删除需要系统授权，请重试"; consentUris = emptyList(); deleting = false }
+                        } else deleting = false
+                    }.onFailure { notice = "删除失败，请重试"; deleting = false }
+                    checked = emptySet(); retry++
+                }
+            }, enabled = !deleting, modifier = Modifier.testTag("album-delete-confirm")) { FilmText("删除") } },
+            dismissButton = { TextButton({ confirm = emptyList() }) { FilmText("取消") } })
     }
 }
 

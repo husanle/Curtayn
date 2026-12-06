@@ -13,6 +13,35 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class StreamingPhotoTest {
+    @Test fun camera2ExifNormalPreservesAnAlreadyUprightJpegInTheRealRenderer() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val source=Bitmap.createBitmap(240,320,Bitmap.Config.ARGB_8888)
+        Canvas(source).apply { drawColor(Color.BLUE);drawRect(0f,0f,240f,160f,Paint().apply{color=Color.RED}) }
+        val original=File.createTempFile("orientation-source-",".jpg",context.cacheDir)
+        original.outputStream().use{source.compress(Bitmap.CompressFormat.JPEG,100,it)};source.recycle()
+        val exif=androidx.exifinterface.media.ExifInterface(original).apply {
+            setAttribute(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,"1");saveAttributes()
+        }
+        val identity=Cube.fromLook(FilmLook(1f,1f,0f,0f,0f))
+        val renderer=LutRenderer({identity},{_,e->throw AssertionError(e)},{})
+        try {
+            for(requested in listOf(90,270)) {
+                val output=File.createTempFile("orientation-result-",".jpg",context.cacheDir)
+                try {
+                    val latch=CountDownLatch(1);var outcome:Result<EncodedPhoto>?=null
+                    renderer.renderToFile(original.readBytes(),PhotoTransform.from(requested,exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,0)),
+                        FilmRender(Film.EKTAR,100,grainAmount=0f),null,null,output){outcome=it;latch.countDown()}
+                    assertTrue(latch.await(60,TimeUnit.SECONDS));outcome!!.getOrThrow()
+                    val bitmap=BitmapFactory.decodeFile(output.path)
+                    try {
+                        assertEquals(240,bitmap.width);assertEquals(320,bitmap.height)
+                        assertTrue(Color.red(bitmap.getPixel(120,50))>200)
+                        assertTrue(Color.blue(bitmap.getPixel(120,270))>200)
+                    }finally{bitmap.recycle()}
+                }finally{output.delete()}
+            }
+        }finally{renderer.close();original.delete()}
+    }
     @Test fun yuvCaptureUsesPlaneStridesAndLimitedRangeColour() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val reader=android.media.ImageReader.newInstance(64,48,ImageFormat.YUV_420_888,2)

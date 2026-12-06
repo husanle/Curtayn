@@ -101,14 +101,14 @@ internal fun HorizonToggle(app: MainActivity) {
 @Composable
 internal fun DeleteCubeChip(app: MainActivity, film: Film) {
     TextButton({ app.requestCubeDelete(film) }, enabled = !app.deleteCubeBusy,
-        modifier = Modifier.testTag("delete-${film.key}")) { FilmText("删除", fontSize = 10.sp) }
+        modifier = Modifier.heightIn(min = 48.dp).testTag("delete-${film.key}")) { FilmText("删除", color = brass, fontSize = 13.sp) }
 }
 
 @Composable
 internal fun DeleteCubeDialog(app: MainActivity) {
     val film = app.cubeToDelete ?: return
     AlertDialog(onDismissRequest = app::cancelCubeDelete, title = { FilmText("删除 CUBE") },
-        text = { Column { FilmText(film.label, fontWeight = FontWeight.Bold); FilmText("删除这份已导入的 CUBE？手机中的源文件会保留。", fontSize = 12.sp) } },
+        text = { Column { FilmText(if (app.cubesToDelete.size > 1) "${app.cubesToDelete.size} 个 CUBE" else film.label, color = paper, fontWeight = FontWeight.Bold); FilmText("删除已导入的 CUBE？手机中的源文件会保留。", color = paper, fontSize = 13.sp) } },
         confirmButton = { TextButton(app::confirmCubeDelete, enabled = !app.deleteCubeBusy, modifier = Modifier.testTag("cube-delete-confirm")) { FilmText(if (app.deleteCubeBusy) "正在删除…" else "删除") } },
         dismissButton = { TextButton(app::cancelCubeDelete, enabled = !app.deleteCubeBusy) { FilmText("取消") } })
 }

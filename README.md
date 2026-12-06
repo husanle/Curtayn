@@ -1,6 +1,8 @@
 # Curtayn Duo
 
-此分支 `feature/dual-camera-0.4.0` 基于 Curtayn `v0.3.9`，版本 `0.4.0-duo.19`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
+此分支基于 Curtayn `v0.3.9`，当前构建为 `0.4.0-duo.20`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
+
+Duo.20 增加相册单张／批量删除、集中搜索与批量管理导入 LUT，修复设置文字在深色底上的对比度；改进长焦自动连接路线、镜头信息核对和长焦成片方向处理。小米 12S／13／14／15 Ultra、vivo X200 Pro、iQOO 10 的资料、GitHub 调查、已实现内容与厂商访问限制见 [长焦兼容方案](docs/TELEPHOTO-2026-12-06.md)。目标手机仍需实机验证。
 
 启动后先选记录介质：**胶片 / 拍立得 / SD 卡**，再选相机。胶片保留装卷与过片，拍立得和 SD 卡直接拍摄。数码路线提供 12 项相机／系列参考入口及品牌筛选。个人 LUT 包去除 6 个完全重复文件后，312 个预设全部内置；仍支持导入额外 CUBE、文件夹与 ZIP。胶片按真实品牌与胶卷归类，作者、冷暖和浓度保留为版本。照片保存到 `Pictures/Curtayn Duo`。
 

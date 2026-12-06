@@ -12,6 +12,12 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk=[35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhotoTransformTest {
+    @Test fun camera2AlreadyRotatedJpegIsNotRotatedTwiceAndRawYuvStillRotates() {
+        assertEquals(PhotoTransform(0),PhotoTransform.from(90,ExifInterface.ORIENTATION_NORMAL))
+        assertEquals(PhotoTransform(0),PhotoTransform.from(270,ExifInterface.ORIENTATION_NORMAL))
+        assertEquals(PhotoTransform(270),PhotoTransform.from(270,ExifInterface.ORIENTATION_UNDEFINED))
+        assertEquals(PhotoTransform(90),PhotoTransform.from(90,ExifInterface.ORIENTATION_NORMAL,normalIsUpright=false))
+    }
     @Test fun exifRotationReplacesCaptureRotationRatherThanAddingIt() {
         assertEquals(PhotoTransform(90),PhotoTransform.from(90,ExifInterface.ORIENTATION_ROTATE_90))
         assertEquals(PhotoTransform(270,true),PhotoTransform.from(90,ExifInterface.ORIENTATION_TRANSVERSE))

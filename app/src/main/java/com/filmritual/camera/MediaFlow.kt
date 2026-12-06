@@ -93,7 +93,7 @@ internal fun MediaShelf(app: MainActivity) {
     var digitalBrand by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf(false) }
     BackHandler(selected != null) { selected = null }
-    MaterialTheme(colorScheme = darkColorScheme(primary = brass, background = ink, surface = deck, onSurface = paper)) {
+    CurtaynTheme(colorScheme = darkColorScheme(primary = brass, background = ink, surface = deck, onSurface = paper, onBackground = paper, onSurfaceVariant = muted)) {
         Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilmText("CURTAYN DUO", color = paper, fontFamily = mono, letterSpacing = 2.sp,
@@ -322,6 +322,7 @@ internal fun DigitalLookDeck(app: MainActivity) {
 
 @Composable
 internal fun ImportActions(app: MainActivity) {
+    Control("管理导入", { app.showLutManager(true) }, enabled = !app.importing && !app.busy)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Control(if (app.importing) "正在导入…" else "+ CUBE / ZIP", app::pickLuts, enabled = !app.importing && !app.busy)
         Control("导入文件夹", app::pickLutFolder, enabled = !app.importing && !app.busy)
@@ -374,6 +375,7 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
             ImprintSettings(app)
             LanguageSettings(app)
             Toggle("声音总开关", app.audio, app::toggleAudio)
+            Control("管理导入", { app.showLutManager(true) }, enabled = !app.importing && !app.busy)
             if(!app.audio && app.camera.systemSoundRequired)FilmText("设备要求播放系统快门声",color=muted,fontSize=11.sp)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             Toggle("兼容镜头切换", app.compatibleZoom, app::toggleCompatibleZoom)

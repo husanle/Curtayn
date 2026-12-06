@@ -59,6 +59,11 @@ class MainActivity : ComponentActivity() {
         private set
     var cubeToDelete by mutableStateOf<Film?>(null)
         private set
+    var cubesToDelete by mutableStateOf<List<Film>>(emptyList())
+        private set
+    var lutManagerOpen by mutableStateOf(false)
+        private set
+    fun showLutManager(value: Boolean) { if (!deleteCubeBusy) lutManagerOpen = value }
     var deleteCubeBusy by mutableStateOf(false)
         private set
     private var feedbackPreview: Job? = null
@@ -607,39 +612,46 @@ class MainActivity : ComponentActivity() {
         if (value) horizonSensor.start() else horizonSensor.stop()
     }
     fun requestCubeDelete(film: Film) {
-        if (!busy && !importing && metadata(film)?.imported == true) cubeToDelete = film
+        requestCubeDeletes(listOf(film))
     }
-    fun cancelCubeDelete() { if (!deleteCubeBusy) cubeToDelete = null }
+    fun requestCubeDeletes(films: List<Film>) {
+        if (busy || importing) return
+        cubesToDelete = films.distinctBy { it.key }.filter { metadata(it)?.imported == true }
+        cubeToDelete = cubesToDelete.firstOrNull()
+    }
+    fun cancelCubeDelete() { if (!deleteCubeBusy) { cubeToDelete = null; cubesToDelete = emptyList() } }
     fun confirmCubeDelete() {
-        val selected = cubeToDelete ?: return
+        val selected = cubesToDelete.takeIf { it.isNotEmpty() } ?: return
         if (busy || importing) return
         deleteCubeBusy = true
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { check(library.delete(selected.key)) } }
-            if (result.isSuccess) {
+            val results = withContext(Dispatchers.IO) { selected.associate { it.key to runCatching { library.delete(it.key) }.getOrDefault(false) } }
+            val deleted = results.filterValues { it }.keys
+            if (deleted.isNotEmpty()) {
                 looks = library.presets()
-                if (roll.film.key == selected.key) {
+                if (roll.film.key in deleted) {
                     roll = Roll(catalog.firstOrNull { it.key == Film.EKTAR.key } ?: Film.EKTAR).forAdvanceMode(autoAdvance)
                     filmIso = roll.film.iso; storeRoll()
                 }
                 for (model in DigitalCamera.entries) {
                     val key = "digitalLook-${model.name}"
-                    if (preferences.getString(key, null) == selected.key) preferences.edit().remove(key).apply()
+                    if (preferences.getString(key, null) in deleted) preferences.edit().remove(key).apply()
                 }
-                if (digitalFilm?.key == selected.key) restoreDigitalLook()
+                if (digitalFilm?.key in deleted) restoreDigitalLook()
                 for (model in InstantCamera.entries) {
                     val key = "instantLook-${model.name}"
-                    if (preferences.getString(key, null) == selected.key) preferences.edit().remove(key).apply()
+                    if (preferences.getString(key, null) in deleted) preferences.edit().remove(key).apply()
                 }
-                if (instantFilm.key == selected.key) {
+                if (instantFilm.key in deleted) {
                     instantFilm = looks.firstOrNull { it.film.key == instantCamera.defaultLook }?.film ?: catalog.first { it.type.contains("即显") }; instantFrames = 0
                     preferences.edit().putString("instantFilm", instantFilm.key).putInt("instantFrames", 0).apply()
                 }
-                if (picker?.key == selected.key) picker = activeFilm
-                if (inputHelp?.film?.key == selected.key) inputHelp = null
-                previewFilm(); notice = "CUBE 已删除"
-            } else notice = "删除失败，请重试"
-            deleteCubeBusy = false; cubeToDelete = null
+                if (picker?.key in deleted) picker = activeFilm
+                if (inputHelp?.film?.key in deleted) inputHelp = null
+                previewFilm()
+            }
+            notice = if (deleted.size == selected.size) "CUBE 已删除" else "部分 CUBE 未能删除，请重试"
+            deleteCubeBusy = false; cubeToDelete = null; cubesToDelete = emptyList()
         }
     }
     fun wind() {
@@ -867,6 +879,11 @@ class MainActivity : ComponentActivity() {
     fun openInstantLast() { albumStart = instantSaved?.uri; albumOpen = true }
     fun openLast() { albumStart = saved?.uri; albumOpen = true }
     fun closeAlbum() { albumOpen = false; albumStart = null }
+    fun photosDeleted(uris: Set<Uri>) {
+        if (saved?.uri in uris) saved = null
+        if (instantSaved?.uri in uris) instantSaved = null
+        if (albumStart in uris) albumStart = null
+    }
     fun openSource(film: Film) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(filmSource(film)))) }
     }

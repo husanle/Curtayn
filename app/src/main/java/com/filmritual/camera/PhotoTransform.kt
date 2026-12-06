@@ -14,7 +14,8 @@ internal data class PhotoTransform(val rotation: Int = 0, val reflected: Boolean
         if (reflected) postScale(-1f, 1f, bounds.width()/2, bounds.height()/2)
     }
     companion object {
-        fun from(captureRotation: Int, exifOrientation: Int?): PhotoTransform = when (exifOrientation) {
+        fun from(captureRotation: Int, exifOrientation: Int?, normalIsUpright: Boolean = true): PhotoTransform = when (exifOrientation) {
+            ExifInterface.ORIENTATION_NORMAL -> PhotoTransform(if (normalIsUpright) 0 else captureRotation)
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> PhotoTransform(0, true)
             ExifInterface.ORIENTATION_ROTATE_180 -> PhotoTransform(180)
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> PhotoTransform(180, true)
