@@ -28,8 +28,10 @@ class QuickSetupUiTest {
         compose.runOnIdle {
             app.chooseLanguage(LanguageChoice.CHINESE)
             app.toggleAutoAdvance(false)
+            app.toggleAudio(false)
+            app.toggleFilmEdges(true)
             app.quickSetups.save(0, QuickSetup("Street", RecordingMedium.FILM, Shutter.LEICA.name, "kodak-5207-open",
-                mapOf("automatic" to "false", "iso" to "250", "imprintBrightness" to "1.4")))
+                mapOf("edges" to "false", "audio" to "true", "automatic" to "false", "iso" to "250", "imprintBrightness" to "1.4")))
             app.setContent { MaterialTheme { Column { QuickSetupSlots(app) } } }
         }
         compose.onNodeWithTag("quick-setup:0").assertIsEnabled().performClick()
@@ -38,6 +40,7 @@ class QuickSetupUiTest {
             assertEquals(Shutter.LEICA, app.shutter)
             assertEquals("kodak-5207-open", app.roll.film.key)
             assertEquals(250, app.filmIso); assertEquals(1.4f, app.imprintBrightness, .001f)
+            assertTrue(app.filmEdges); assertFalse(app.audio)
             assertFalse(app.autoAdvance); assertEquals(Phase.NEEDS_WIND, app.roll.phase)
             app.returnToMedia()
             app.quickSetups.save(1, QuickSetup("Missing", RecordingMedium.SD, DigitalCamera.GR3.name, "deleted-user-look"))

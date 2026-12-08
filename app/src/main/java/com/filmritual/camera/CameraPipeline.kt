@@ -1,29 +1,24 @@
 package com.filmritual.camera
 
-import android.content.ContentValues
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
-import android.media.MediaActionSound
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeoutException
-import android.provider.MediaStore
 import android.util.Size
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
-import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
@@ -42,9 +37,6 @@ import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
-import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -118,8 +110,6 @@ class CameraPipeline(
     private val previewWatchdog = PreviewWatchdog(handler, SystemClock::elapsedRealtime,
         { !closed && state.ready && !captureInProgress && foreground() && view.isAttachedToWindow && view.isShown },
         { heartbeat.snapshot().lastAt }, { previewStopped() })
-    private var soundRequired = false
-    private val mandatorySound = MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
     private val renderer = LutRenderer(cubes, { token, error -> main.execute {
         if (!closed && generation == token) sessionFailure?.invoke(error.message ?: "实时着色失败")
     } }) { token ->
@@ -563,10 +553,6 @@ class CameraPipeline(
                 val zoomStarted = changeZoom(equiv, nativeOnly = !useCompatible,
                     onFailure = { reason -> retry(reason, skipProfile = true) })
                 if (!zoomStarted) { retry("变焦不可用", skipProfile = true); return@onSuccess }
-                soundRequired = runCatching{CameraInfo.mustPlayShutterSound()}.getOrElse{
-                    recordLensEvent("system shutter policy unavailable: ${it.javaClass.simpleName}");false}
-                show(state.copy(systemSoundRequired=soundRequired))
-                recordLensEvent("system shutter sound required=$soundRequired")
                 handler.postDelayed({
                     if (!closed && request == attempt && generation == token && !previewReady) retry("镜头没有持续输出画面")
                 }, minOf(if (auxiliary && candidates.size > 1) 2500L else 5000L, maxOf(1L, expiresAt - SystemClock.elapsedRealtime())))
@@ -593,7 +579,6 @@ class CameraPipeline(
         captureInProgress = true
         val path = active
         val equivalent = state.current?.let { state.lensEquivalents[it] ?: it.toDouble() }
-        val required = soundRequired
         val target = activeCapabilities?.target ?: requestedJpegMaximum?.let { CaptureTarget(it,CapturePixelMode.DEFAULT) }
         val expectedMaximum = target?.size ?: requestedJpegMaximum ?: session.resolutionInfo?.resolution
         val physicalOrientationDiffers = path?.physical?.let { physical -> runCatching {
@@ -613,12 +598,12 @@ class CameraPipeline(
             if (!closed && useFullSensor) state.current?.let { switchTo(it,force=true) }
             if (detached) release()
         }
-        fun exposed() { main.execute { if(required)mandatorySound.play(MediaActionSound.SHUTTER_CLICK);if(!closed)onExposed() } }
+        fun exposed() { main.execute { if (!closed) onExposed() } }
         fun process(frame: CapturedJpeg) {
             val transform=PhotoTransform.from(frame.rotation,frame.exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION,0),frame.normalExifUpright)
             val output=runCatching{File.createTempFile("rendered-", ".jpg",context.cacheDir)}.getOrElse{done(Result.failure(it));return}
             renderer.renderToFile(frame.bytes, transform, film, edge, imprint, output) { result ->
-                io.execute { done(result.mapCatching { filtered -> save(filtered, frame.exif, equivalent, path, film) }) }
+                io.execute { done(result.mapCatching { filtered -> publishPhoto(context, filtered, frame.exif, equivalent, path, film) }) }
             }
         }
         if(useFullSensor && target!=null && path!=null) {
@@ -681,52 +666,6 @@ class CameraPipeline(
             runCatching { ExifInterface(bytes.inputStream()) }.getOrNull(),normalExifUpright)
     }
 
-    private fun save(photo: EncodedPhoto, original: ExifInterface?, equivalent: Double?, path: CameraPath?, look: FilmRender): SavedFrame {
-        val name = "Film_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg"
-        val temp = photo.file
-        val resolver = context.contentResolver
-        var pending: Uri? = null
-        try {
-            val exif = ExifInterface(temp)
-            val tags = listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_EXPOSURE_TIME,
-                ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL,
-                ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_EXPOSURE_BIAS_VALUE)
-            for (tag in tags) original?.getAttribute(tag)?.let { exif.setAttribute(tag, it) }
-            exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            val appName = context.getString(R.string.app_name)
-            exif.setAttribute(ExifInterface.TAG_SOFTWARE, appName)
-            exif.setAttribute(ExifInterface.TAG_USER_COMMENT, appName + ": " + look.film.brand + " " +
-                look.film.label + " / LUT strength " + look.strength + " / added grain " + look.grainAmount + " / grain reference ISO " + look.iso)
-            if (equivalent != null && equivalent.isFinite() && equivalent>0 && path != null) {
-                exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, kotlin.math.round(equivalent).toInt().toString())
-                if (original?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null && path.focal.isFinite() && path.focal > 0)
-                    exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, (path.focal * 1000).toInt().toString() + "/1000")
-            }
-            exif.saveAttributes()
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, curtaynPhotoDirectory(context))
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
-            pending = uri
-            checkNotNull(resolver.openOutputStream(uri)).use { output -> temp.inputStream().use { it.copyTo(output) } }
-            check(resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1)
-            pending = null
-            val square = runCatching{resolver.loadThumbnail(uri, Size(140,140), null)}.getOrElse {
-                val options=android.graphics.BitmapFactory.Options().apply {
-                    var sample=1;while(maxOf(photo.width,photo.height)/sample>280)sample*=2;inSampleSize=sample
-                }
-                android.graphics.BitmapFactory.decodeFile(temp.path,options) ?: Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888)
-            }
-            return SavedFrame(uri, square, photo.width, photo.height)
-        } finally {
-            pending?.let { runCatching { resolver.delete(it, null, null) } }
-            temp.delete()
-        }
-    }
-
     private fun show(updated: CameraState) { state = updated.copy(deviceRotation = deviceRotation, frontCamera = frontCamera); onState(state) }
 
     fun close() {
@@ -742,7 +681,7 @@ class CameraPipeline(
         if (!captureInProgress) release()
     }
 
-    private fun release() { renderer.close(); mandatorySound.release(); io.shutdown() }
+    private fun release() { renderer.close(); io.shutdown() }
 
     private data class CapturedJpeg(val bytes: ByteArray, val rotation: Int, val exif: ExifInterface?,val normalExifUpright: Boolean=true)
 }
@@ -754,5 +693,5 @@ data class CameraState(val ready: Boolean = false, val current: Int? = null, val
     val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0,
     val frontCamera: Boolean = false, val canSwitchCamera: Boolean = false, val lensLabels: Map<Int, String> = emptyMap(),
     val switching: Boolean = false, val lensNotice: String? = null, val visibility: CameraVisibility = CameraVisibility(), val lensEquivalents: Map<Int, Double> = emptyMap(), val exposureRange: ExposureDialRange = ExposureDialRange(),
-    val maximumSize: Size? = null, val maximumMode: String = "",val systemSoundRequired: Boolean=false)
-data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)
+    val maximumSize: Size? = null, val maximumMode: String = "")
+data class SavedFrame(val uri: Uri, val width: Int, val height: Int)

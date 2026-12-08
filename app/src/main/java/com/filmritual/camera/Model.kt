@@ -82,7 +82,7 @@ data class Grain(val strength: Float, val size: Float, val clump: Float = .28f, 
 
 data class FilmRender(val film: Film, val iso: Int, val strength: Float = 1f, val grainAmount: Float = 1f,
     val instantFrame: Boolean = false, val instantFormat: InstantFormat = InstantFormat.POLAROID, val instantRotation: Int = 0,
-    val grainSeed: Int? = null) {
+    val grainSeed: Int? = null, val printStock: PrintStock = PrintStock.PEARL) {
     val grain = Grain.at(iso, film.monochrome).let { base ->
         val profile=GrainProfile.forFilm(film)
         base.copy(strength=base.strength*profile.density*grainAmount.coerceIn(0f,2f),size=base.size*profile.radius,

@@ -1,46 +1,84 @@
 package com.filmritual.camera
 
 import android.graphics.*
-import kotlin.random.Random
+import android.content.res.AssetManager
+
+enum class PrintStock(val title: String, val dark: Boolean) {
+    PEARL("珠光白", false), BLACK("哑光黑", true), IVORY("暖象牙", false), STONE("银石灰", true)
+}
 
 /** Paper and printed border for saved photos and paper swatches, never the live viewfinder. */
 internal object InstantPaperRenderer {
-    private val texture by lazy {
-        val random = Random(60421)
-        val pixels = IntArray(128 * 128) { val n = random.nextInt(-4, 5); Color.rgb(245 + n, 243 + n, 236 + n) }
-        Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).also { bitmap ->
-            bitmap.setPixels(pixels, 0, 128, 0, 0, 128, 128)
-            val canvas = Canvas(bitmap)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = .55f; strokeCap = Paint.Cap.ROUND }
-            repeat(110) {
-                val x = random.nextFloat() * 128; val y = random.nextFloat() * 128
-                paint.color = if (it % 2 == 0) Color.argb(10, 255, 254, 246) else Color.argb(7, 123, 111, 88)
-                canvas.drawLine(x, y, x + 3 + random.nextFloat() * 12, y + random.nextFloat() * 3, paint)
-            }
-        }
+    @Volatile private var tiles: List<Bitmap> = emptyList()
+
+    /** Called on a worker before the cameras become available. One material atlas, no per-band decoding. */
+    @Synchronized fun load(assets: AssetManager) {
+        if (tiles.isNotEmpty()) return
+        val atlas = assets.open("duo/instant-papers.png").use { checkNotNull(BitmapFactory.decodeStream(it)) }
+        try {
+            val w = atlas.width / 2
+            val h = atlas.height / 2
+            tiles = List(4) { i -> Bitmap.createBitmap(atlas, (i % 2) * w + 9, (i / 2) * h + 9, w - 18, h - 18) }
+        } finally { atlas.recycle() }
     }
-    fun draw(canvas: Canvas, frame: InstantPaperFrame, format: InstantFormat = InstantFormat.POLAROID, rotation: Int = 0) {
+
+    fun texture(stock: PrintStock) = tiles.getOrNull(stock.ordinal)
+
+    fun draw(canvas: Canvas, frame: InstantPaperFrame, format: InstantFormat = InstantFormat.POLAROID, rotation: Int = 0, stock: PrintStock = PrintStock.PEARL) {
         val turn = FilmImprintTransform(frame.width, frame.height, rotation)
         val saved = canvas.save()
         try {
             canvas.translate(turn.shiftX, turn.shiftY)
             canvas.rotate(rotation.toFloat())
             val original = if (rotation == 0) frame else format.frame(turn.filmWidth / format.sheetWidth)
-            drawPaper(canvas, original)
-            drawBorderPrint(canvas, original, format)
+            drawPaper(canvas, original, stock)
+            drawBorderPrint(canvas, original, format, stock)
         } finally { canvas.restoreToCount(saved) }
     }
-    private fun drawPaper(canvas: Canvas, frame: InstantPaperFrame) {
+    private fun drawPaper(canvas: Canvas, frame: InstantPaperFrame, stock: PrintStock) {
         val short = minOf(frame.width, frame.height)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val shader = BitmapShader(texture, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        shader.setLocalMatrix(Matrix().apply { setScale((short / 1200f).coerceAtLeast(.3f), (short / 1200f).coerceAtLeast(.3f)) })
-        paint.shader = shader
+        val material = texture(stock)
+        val tint = when (stock) {
+            PrintStock.PEARL -> Color.rgb(250, 249, 246)
+            PrintStock.BLACK -> Color.rgb(26, 26, 28)
+            PrintStock.IVORY -> Color.rgb(249, 235, 208)
+            PrintStock.STONE -> Color.rgb(102, 102, 107)
+        }
+        // Exclude the image aperture so large prints only shade their margins.
+        val layer = canvas.save()
+        val x = frame.left + frame.photoWidth
+        val y = frame.top + frame.photoHeight
+        if (frame.photoWidth > 4f && frame.photoHeight > 4f)
+            canvas.clipOutRect(frame.left + 2f, frame.top + 2f, x - 2f, y - 2f)
+        if (material != null) {
+            val scale = if (stock == PrintStock.STONE)
+                maxOf(frame.width / material.width, frame.height / material.height)
+            else short / 1220f
+            paint.shader = BitmapShader(material, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply {
+                setLocalMatrix(Matrix().apply { setScale(scale, scale) })
+            }
+            canvas.drawRect(0f, 0f, frame.width, frame.height, paint)
+            paint.shader = null
+        }
+        paint.color = tint
+        paint.alpha = if (material == null) 255 else if (stock.dark) 74 else 36
         canvas.drawRect(0f, 0f, frame.width, frame.height, paint)
+        paint.alpha = 255
         paint.shader = LinearGradient(0f, 0f, frame.width, frame.height,
             intArrayOf(Color.argb(15, 255, 255, 255), Color.TRANSPARENT, Color.argb(9, 133, 117, 88)), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, frame.width, frame.height, paint)
+        // A pressed seal around the aperture and a shallow ridge above the chemistry pod.
+        val seam = short * .0045f
+        paint.shader = LinearGradient(0f, y, 0f, y + seam * 2.4f,
+            intArrayOf(0x41000000, 0x19ffffff, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(frame.left, y, x, y + seam * 2.4f, paint)
+        val pod = y + (frame.height - y) * .17f
+        paint.shader = LinearGradient(0f, pod - seam, 0f, pod + seam,
+            intArrayOf(Color.TRANSPARENT, 0x19ffffff, 0x10000000, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(seam, pod - seam, frame.width - seam, pod + seam, paint)
         paint.shader = null
+        canvas.restoreToCount(layer)
         val edge = (short * .0012f).coerceAtLeast(.5f)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = edge
         paint.color = Color.argb(65, 255, 255, 250)
@@ -52,14 +90,14 @@ internal object InstantPaperRenderer {
         canvas.drawLine(image.left, image.bottom + edge, image.right, image.bottom + edge, paint)
     }
 
-    private fun drawBorderPrint(canvas: Canvas, frame: InstantPaperFrame, format: InstantFormat) {
+    private fun drawBorderPrint(canvas: Canvas, frame: InstantPaperFrame, format: InstantFormat, stock: PrintStock) {
         val start = frame.top + frame.photoHeight
         val band = frame.height - start
         if (band <= 0) return
         val inset = frame.width * .075f
         val right = frame.width - inset
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(104, 92, 89, 75)
+            color = if (stock.dark) Color.argb(125, 225, 222, 209) else Color.argb(104, 92, 89, 75)
             strokeWidth = (frame.width * .001f).coerceAtLeast(.4f)
         }
         val lineY = start + band * .34f
@@ -78,7 +116,7 @@ internal object InstantPaperRenderer {
         }
         paint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         paint.textSize = minOf(frame.width * .024f, band * .14f)
-        paint.color = Color.argb(139, 86, 86, 75)
+        paint.color = if (stock.dark) Color.argb(216, 248, 243, 228) else Color.argb(160, 86, 86, 75)
         val label = when (format) {
             InstantFormat.MINI -> "INSTANT / MINI"
             InstantFormat.SQUARE -> "INSTANT / SQUARE"
@@ -87,7 +125,7 @@ internal object InstantPaperRenderer {
         }
         canvas.drawText("CURTAYN", inset + (palette.size + 1) * stripeWidth, start + band * .69f, paint)
         paint.textSize *= .72f
-        paint.color = Color.argb(111, 96, 94, 79)
+        paint.color = if (stock.dark) Color.argb(190, 248, 243, 228) else Color.argb(144, 96, 94, 79)
         canvas.drawText(label, right - paint.measureText(label), start + band * .70f, paint)
     }
 }

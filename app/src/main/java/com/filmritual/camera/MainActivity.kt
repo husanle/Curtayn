@@ -154,6 +154,12 @@ class MainActivity : ComponentActivity() {
         private set
     var digitalFilm by mutableStateOf<Film?>(null)
         private set
+    var printStock by mutableStateOf(PrintStock.PEARL)
+        private set
+    fun choosePrintStock(value: PrintStock) {
+        printStock = value
+        preferences.edit().putString("printStock", value.name).apply()
+    }
     var instantCamera by mutableStateOf(InstantCamera.MINI90)
         private set
     var instantFilm by mutableStateOf(Film.EKTAR)
@@ -286,6 +292,7 @@ class MainActivity : ComponentActivity() {
         filmGrainAmount = preferences.getFloat("filmGrainAmount",1f).takeIf(Float::isFinite)?.coerceIn(0f,2f) ?: 1f
         directFrames = preferences.getInt("digitalFrames", 0)
         instantFrames = preferences.getInt("instantFrames", 0)
+        printStock = enumOr(preferences.getString("printStock", null), PrintStock.PEARL)
         instantCamera = enumOr(preferences.getString("instantCamera", null), InstantCamera.MINI90)
         permitted = hasCamera()
         setContent {
@@ -298,6 +305,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
+                    runCatching { InstantPaperRenderer.load(assets) }.onFailure { android.util.Log.w("Curtayn", "Using plain paper", it) }
                     val catalog = assets.open("films/catalog.tsv").reader().use(Film::readCatalog)
                     catalog to library.load()
                 }
@@ -512,8 +520,9 @@ class MainActivity : ComponentActivity() {
             .putString("finder", independentFinder?.name).apply()
     }
     fun chooseDial(value: DialStyle) { dial = value; preferences.edit().putString("dial", value.name).apply() }
-    fun hearShutter() { confirmMediaVolume(); feedback.exposed(shutter, haptics, true) }
+    fun hearShutter() { if (!audio) return; confirmMediaVolume(); feedback.exposed(shutter, haptics, true) }
     fun hearAdvance() {
+        if (!audio) return
         confirmMediaVolume()
         feedbackPreview?.cancel()
         val selected = advance
@@ -525,7 +534,7 @@ class MainActivity : ComponentActivity() {
             feedback.wind(selected, haptics, true)
         }
     }
-    fun hearDial() { confirmMediaVolume(); feedback.detent(dial, haptics, true) }
+    fun hearDial() { if (!audio) return; confirmMediaVolume(); feedback.detent(dial, haptics, true) }
     private fun confirmMediaVolume() {
         if (feedback.mediaMuted) Toast.makeText(this, text("当前媒体音量为零"), Toast.LENGTH_SHORT).show()
     }
@@ -548,7 +557,7 @@ class MainActivity : ComponentActivity() {
     fun windTick() {
         if (picker == null && camera.ready && roll.phase == Phase.NEEDS_WIND) feedback.ratchet(advance, haptics, audio)
     }
-    fun toggleAudio(value: Boolean) { audio = value; preferences.edit().putBoolean("audio", value).apply() }
+    fun toggleAudio(value: Boolean) { if (!value) feedbackPreview?.cancel(); audio = value; preferences.edit().putBoolean("audio", value).apply() }
     fun toggleFilmEdges(value: Boolean) {
         filmEdges = value
         preferences.edit().putBoolean("filmEdges", value).apply()
@@ -566,14 +575,19 @@ class MainActivity : ComponentActivity() {
         picker = film
         previewFilm()
     }
-    private fun currentRender(): FilmRender {
+    internal fun currentRender(): FilmRender {
         val selected = picker ?: activeFilm
         return when (medium) {
             RecordingMedium.FILM -> FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,grainAmount=filmGrainAmount)
             RecordingMedium.INSTANT -> FilmRender(selected, selected.iso, grainAmount = .45f, instantFrame = true,
-                instantFormat = instantCamera.format, instantRotation = camera.deviceRotation * 90)
+                instantFormat = instantCamera.format, instantRotation = camera.deviceRotation * 90, printStock = printStock)
             RecordingMedium.SD -> FilmRender(selected, 100, digitalStrength, digitalGrain)
         }
+    }
+    internal fun importRenderer() = LutRenderer(library::cube, { _, _ -> }, {})
+    internal fun importLooks(): List<Film> {
+        val available = catalog + looks.filterNot { it.needsAdapter }.map(LutPreset::film)
+        return (listOf(activeFilm) + lookArrangement.sort(available, Film::key)).distinctBy(Film::key)
     }
     private fun previewFilm() { pipeline?.setFilm(currentRender()) }
     fun changeFilmGrainAmount(value: Float) {
@@ -671,7 +685,7 @@ class MainActivity : ComponentActivity() {
         val useHaptics = haptics
         val useAudio = audio
         notice = null
-        val edge = if (captureMedium == RecordingMedium.FILM && filmEdges && roll.film.hasPerforations) FilmEdge(roll.film, roll.frames + 1) else null
+        val edge = filmEdgeFor(captureMedium, filmEdges, render.film, roll.frames + 1)
         val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness, imprintOffsetX, imprintOffsetY) }
         val accepted = pipeline?.shoot(render, edge, imprint, {
             flash++
@@ -724,8 +738,8 @@ class MainActivity : ComponentActivity() {
             "brandLocked" to brandLocked.toString(), "metering" to meteringMode.name, "imprint" to imprintStyle.name,
             "imprintTime" to imprintTime.toString(), "imprintBrightness" to imprintBrightness.toString(),
             "imprintX" to imprintOffsetX.toString(), "imprintY" to imprintOffsetY.toString(),
-            "ev" to exposureBias.toString(), "automatic" to autoAdvance.toString(), "edges" to filmEdges.toString(), "horizon" to horizonEnabled.toString(),
-            "front" to frontCamera.toString(), "audio" to audio.toString(), "haptics" to haptics.toString(),
+            "ev" to exposureBias.toString(), "automatic" to autoAdvance.toString(), "printStock" to printStock.name, "horizon" to horizonEnabled.toString(),
+            "front" to frontCamera.toString(), "haptics" to haptics.toString(),
             "hapticStrength" to hapticStrength.toString(), "motion" to motionEnabled.toString())))
         notice = "配置已保存"
     }
@@ -754,6 +768,7 @@ class MainActivity : ComponentActivity() {
             RecordingMedium.INSTANT -> { if (instantFilm.key != chosen.key) instantFrames = 0; instantFilm = chosen }
             RecordingMedium.SD -> digitalFilm = chosen
         }
+        if (medium == RecordingMedium.INSTANT) choosePrintStock(enumOr(fields["printStock"], printStock))
         filmIso = number("iso", chosen.iso.toFloat()).toInt().coerceIn(25, 3200)
         digitalStrength = number("strength", digitalStrength).coerceIn(0f, 1f)
         digitalGrain = number("grain", digitalGrain).coerceIn(0f, 1f)
@@ -765,9 +780,9 @@ class MainActivity : ComponentActivity() {
         imprintOffsetX = normalizedImprintOffset(number("imprintX", imprintOffsetX))
         imprintOffsetY = normalizedImprintOffset(number("imprintY", imprintOffsetY))
         storeExposureBias(normalizedExposureBias(number("ev", 0f)))
-        filmEdges = flag("edges", filmEdges); horizonEnabled = flag("horizon", horizonEnabled)
+        horizonEnabled = flag("horizon", horizonEnabled)
         if (horizonEnabled) horizonSensor.start() else horizonSensor.stop()
-        audio = flag("audio", audio); haptics = flag("haptics", haptics)
+        haptics = flag("haptics", haptics)
         hapticStrength = number("hapticStrength", hapticStrength).coerceIn(.35f, 1f); feedback.intensity = hapticStrength
         motionEnabled = flag("motion", motionEnabled)
         if (motionEnabled) motion.start() else { motion.stop(); shaky = false }
@@ -782,8 +797,8 @@ class MainActivity : ComponentActivity() {
             .putString("meteringMode", meteringMode.name).putString("imprintStyle", imprintStyle.name)
             .putBoolean("imprintTime", imprintTime).putFloat("imprintBrightness", imprintBrightness)
             .putFloat("imprintOffsetX", imprintOffsetX).putFloat("imprintOffsetY", imprintOffsetY)
-            .putBoolean("filmEdges", filmEdges).putBoolean("horizonEnabled", horizonEnabled)
-            .putBoolean("audio", audio).putBoolean("haptics", haptics).putFloat("hapticStrength", hapticStrength).putBoolean("motion", motionEnabled).apply()
+            .putBoolean("horizonEnabled", horizonEnabled)
+            .putBoolean("haptics", haptics).putFloat("hapticStrength", hapticStrength).putBoolean("motion", motionEnabled).apply()
         storeRoll(); pipeline?.setMetering(meteringMode, null); previewFilm()
         notice = null
     }

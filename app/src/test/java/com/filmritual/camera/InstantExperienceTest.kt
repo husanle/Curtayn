@@ -19,6 +19,24 @@ import java.time.ZoneId
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class InstantExperienceTest {
+    @Test fun materialsStayAlignedOnEveryFormatAndRotation() {
+        InstantPaperRenderer.load(ApplicationProvider.getApplicationContext<Context>().assets)
+        for (format in InstantFormat.entries) for (turn in listOf(0, 90, 180, 270)) {
+            val frame = format.frame(6f, turn)
+            val sheet = Bitmap.createBitmap(frame.width.toInt(), frame.height.toInt(), Bitmap.Config.ARGB_8888)
+            val samples = PrintStock.entries.map { stock ->
+                sheet.eraseColor(Color.MAGENTA)
+                InstantPaperRenderer.draw(Canvas(sheet), frame, format, turn, stock)
+                assertEquals(Color.MAGENTA, sheet.getPixel(sheet.width / 2, sheet.height / 2))
+                val values = (3..18).map { Color.red(sheet.getPixel(it, 7)) }
+                assertTrue(values.distinct().size > 1)
+                values.average()
+            }
+            assertTrue(samples[0] > 215 && samples[1] < 80 && samples[2] > 200 && samples[3] in 81.0..200.0)
+            sheet.recycle()
+        }
+    }
+
     @Test fun paperAperturesAndTurnsPreserveCirclesWithoutStretching() {
         val source = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
         source.eraseColor(Color.rgb(98, 127, 132))

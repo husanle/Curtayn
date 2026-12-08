@@ -45,15 +45,22 @@ class AlbumUiTest {
         }
     }
     @Test fun cancelIsSafeThenBulkAndSingleDeletionRefreshTheAlbum() {
+        val app = compose.activity
+        compose.waitUntil(30000) { app.libraryReady }
         val provider=Photos()
         compose.runOnIdle {
             provider.attachInfo(compose.activity,ProviderInfo().apply{authority="media"})
             ShadowContentResolver.registerProviderInternal("media",provider)
-            compose.activity.setContent { CurtaynTheme(darkColorScheme(surface=deck,onSurface=paper)) { PhotoAlbum(null,{}) } }
+            compose.activity.setContent { CurtaynTheme(darkColorScheme(surface=deck,onSurface=paper)) { PhotoAlbum(null,{},app=app) } }
         }
-        compose.waitUntil(10000) { compose.onAllNodesWithTag("album-photo-101").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            compose.onAllNodesWithTag("album-photo-101").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("导入照片").assertIsDisplayed()
         compose.onNodeWithText("选择").performClick()
         compose.onNodeWithTag("album-photo-101").performClick();compose.onNodeWithTag("album-photo-102").performClick()
+        compose.onNodeWithText("套用 LUT").assertIsDisplayed()
         compose.onNodeWithText("删除所选 (2)").performClick()
         compose.onNodeWithText("取消").performClick()
         compose.runOnIdle { assertEquals(3,provider.ids.size) }

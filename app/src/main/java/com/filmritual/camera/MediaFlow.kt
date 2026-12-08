@@ -215,7 +215,7 @@ internal fun DirectShootingDeck(app: MainActivity) {
             FilmText((if (instant) app.instantFrames else app.directFrames).toString(), color = muted, fontFamily = mono, fontSize = 10.sp)
         }
     }
-    if (settings) DirectSettingsDialog(app) { settings = false }
+    if (settings) androidx.compose.runtime.CompositionLocalProvider(LocalSettings provides true) { DirectSettingsDialog(app) { settings = false } }
 }
 
 @Composable
@@ -372,11 +372,14 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                 FilmText("附加颗粒", color = muted)
                 Slider(app.digitalGrain, app::changeDigitalGrain, valueRange = 0f..1f, enabled = !app.busy)
             }
+            if (app.medium == RecordingMedium.INSTANT) {
+                FilmText("相纸质感", color = paper, modifier = Modifier.padding(vertical = 10.dp))
+                PrintStockPicker(app.printStock, app::choosePrintStock)
+            }
             ImprintSettings(app)
             LanguageSettings(app)
             Toggle("声音总开关", app.audio, app::toggleAudio)
             Control("管理导入", { app.showLutManager(true) }, enabled = !app.importing && !app.busy)
-            if(!app.audio && app.camera.systemSoundRequired)FilmText("设备要求播放系统快门声",color=muted,fontSize=11.sp)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             Toggle("兼容镜头切换", app.compatibleZoom, app::toggleCompatibleZoom)
             FilmText("机型为独立重绘参考外观，快门声为合成设计。", color = muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Size
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.PickVisualMediaRequest
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -70,7 +71,7 @@ internal fun readOwnAlbum(context: Context): List<AlbumPhoto> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) -> Unit = {}) {
+internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) -> Unit = {}, app: MainActivity? = null) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf<List<AlbumPhoto>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -83,6 +84,13 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
     var notice by remember { mutableStateOf<String?>(null) }
     var consentUris by remember { mutableStateOf(emptyList<Uri>()) }
     val scope = rememberCoroutineScope()
+    var sources by remember { mutableStateOf(emptyList<Uri>()) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_IMPORT)) { uris ->
+        val requested = uris.distinct()
+        // ACTION_OPEN_DOCUMENT fallback does not enforce the platform pick limit.
+        if (requested.size > MAX_IMPORT) notice = "一次最多选择 12 张，请重新选择"
+        else if (requested.isNotEmpty()) { sources = requested; notice = null }
+    }
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) onDeleted(consentUris.toSet())
         else notice = "已取消删除"
@@ -96,6 +104,25 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
         checked = checked.intersect(remaining)
         if (selected !in remaining) selected = photos.orEmpty().firstOrNull { it.uri.lastPathSegment == selected?.lastPathSegment }?.uri
     }
+    if (app != null && sources.isNotEmpty()) {
+        ImportPhotosDialog(app, sources, { sources = emptyList() }) { result, film ->
+            val total = sources.size
+            sources = emptyList()
+            selecting = false
+            checked = emptySet()
+            if (result.saved.isNotEmpty()) {
+                app.lookArrangement.used(film.key)
+                selected = result.saved.last().uri.takeIf { result.saved.size == 1 }
+                retry++
+            }
+            notice = listOfNotNull(
+                app.text("已另存") + " " + result.saved.size + " / " + total,
+                if (result.failed.isEmpty()) null else app.text("未处理的序号") + " " + result.failed.joinToString(", "),
+                if (result.stopped) app.text("已停止") else null
+            ).joinToString("  ·  ")
+        }
+        return
+    }
     fun back() { if (deleting) return; if (selected != null) selected = null else if (selecting) { selecting = false; checked = emptySet() } else close() }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BackHandler(onBack = ::back)
@@ -103,6 +130,13 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Control("相册", { selected = null })
                 Spacer(Modifier.weight(1f))
+                if (app != null && !selecting) {
+                    Control("导入照片", {
+                        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            .onFailure { notice = "无法打开选图器" }
+                    }, selected = true, enabled = !deleting && !app.busy)
+                    Spacer(Modifier.width(6.dp))
+                }
                 if (selected == null) Control(if (selecting) "取消选择" else "选择", {
                     selecting = !selecting; checked = emptySet()
                 }, enabled = !deleting && !photos.isNullOrEmpty())
@@ -119,6 +153,9 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
             val current = selected
             if (current != null) {
                 AlbumImage(current, true, Modifier.weight(1f).fillMaxWidth())
+                if (app != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Control("套用 LUT", { sources = listOf(current) }, enabled = !deleting)
+                }
                 val index = photos?.indexOfFirst { it.uri == current } ?: -1
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
@@ -145,6 +182,12 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
                         if (selecting) FilmText(if (photo.uri in checked) "✓" else "○", Modifier.align(Alignment.TopEnd).background(ink).padding(5.dp), color = brass, fontSize = 19.sp)
                     }
                 }
+            }
+            if (selecting && selected == null && app != null) {
+                Control("套用 LUT", {
+                    if (checked.size > MAX_IMPORT) notice = "一次最多选择 12 张，请重新选择"
+                    else sources = checked.toList()
+                }, enabled = !deleting && checked.isNotEmpty())
             }
             if (selecting && selected == null) Control(if (deleting) "正在删除…" else "删除所选 (${checked.size})",
                 { confirm = checked.toList() }, selected = true, enabled = !deleting && checked.isNotEmpty())
@@ -173,7 +216,7 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
 }
 
 @Composable
-private fun AlbumImage(uri: Uri, full: Boolean, modifier: Modifier) {
+internal fun AlbumImage(uri: Uri, full: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(null, uri, full) {
         value = withContext(Dispatchers.IO) { runCatching {

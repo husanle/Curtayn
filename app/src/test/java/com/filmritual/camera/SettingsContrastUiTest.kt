@@ -27,10 +27,17 @@ class SettingsContrastUiTest {
     @Test fun defaultTextAndSoundLabelRenderBrightOnTheActualDarkSurface() {
         compose.runOnIdle { compose.activity.setContent {
             CurtaynTheme(darkColorScheme(surface=deck,onSurface=paper)) {
-                Column(Modifier.background(deck)) { FilmText("默认设置文字");Toggle("声音总开关",false,{}) }
+                androidx.compose.runtime.CompositionLocalProvider(LocalSettings provides true) {
+                    Column(Modifier.background(deck)) {
+                        FilmText("默认设置文字")
+                        Toggle("声音总开关", false, {})
+                        Control("成片", {}, selected = true)
+                        FilmText("旧深色标签", color = ink)
+                    }
+                }
             }
         } }
-        val bounds=listOf("默认设置文字","声音总开关").associateWith { compose.onNodeWithText(it).fetchSemanticsNode().boundsInWindow }
+        val bounds=listOf("默认设置文字","声音总开关","成片","旧深色标签").associateWith { compose.onNodeWithText(it).fetchSemanticsNode().boundsInWindow }
         compose.runOnIdle {
             val view=compose.activity.window.decorView
             val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)

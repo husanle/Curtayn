@@ -112,8 +112,8 @@ fun CameraScreen(app: MainActivity) {
 
             }
         }
-        if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum, app::photosDeleted)
-        if (settings) SettingsDialog(app) { settings = false }
+        if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum, app::photosDeleted, app)
+        if (settings) CompositionLocalProvider(LocalSettings provides true) { SettingsDialog(app) { settings = false } }
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
         ImportResultDialog(app)
@@ -523,7 +523,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                             Choice(shutter.title, detail + " · " + shutter.finish.label, app.shutter == shutter,
                                 shutter.artwork) { app.chooseShutter(shutter) }
                         }
-                        TextButton(app::hearShutter) { FilmText("试听快门") }
+                        TextButton(app::hearShutter, enabled = app.audio) { FilmText("试听快门") }
                     }
                     1 -> {
                         for (advance in Advance.entries) {
@@ -532,13 +532,13 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                                 app.chooseAdvance(advance)
                             }
                         }
-                        TextButton(app::hearAdvance) { FilmText("试听拨杆") }
+                        TextButton(app::hearAdvance, enabled = app.audio) { FilmText("试听拨杆") }
                     }
                     2 -> {
                         for (dial in DialStyle.entries) {
                             Choice(dial.title, "ASA 刻度盘", app.dial == dial, dial.artwork) { app.chooseDial(dial) }
                         }
-                        TextButton(app::hearDial) { FilmText("试听 ISO 卡点") }
+                        TextButton(app::hearDial, enabled = app.audio) { FilmText("试听 ISO 卡点") }
                     }
                     3 -> {
                         for (finder in Finder.entries) {
@@ -568,7 +568,6 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
             HorizontalDivider(color = line)
             Toggle("声音总开关", app.audio, app::toggleAudio)
             Control("管理导入", { app.showLutManager(true) }, enabled = !app.importing && !app.busy)
-            if(!app.audio && app.camera.systemSoundRequired)FilmText("设备要求播放系统快门声",color=muted,fontSize=11.sp)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             if (app.haptics) {
                 FilmText("震感强度", fontSize = 12.sp, color = muted)
@@ -589,7 +588,7 @@ internal fun Choice(label: String, detail: String, selected: Boolean, artwork: I
         if (artwork != null) Image(painterResource(artwork), null, Modifier.size(50.dp, 36.dp), contentScale = ContentScale.Fit)
         Column {
             FilmText(label, color = paper, fontSize = 13.sp)
-            FilmText(detail, color = muted, fontSize = 10.sp)
+            FilmText(detail, color = muted, fontSize = if (LocalSettings.current) 12.sp else 10.sp)
         }
     }
 }
@@ -610,9 +609,10 @@ private fun Badge(label: String, color: Color = paper) {
 @Composable
 internal fun Control(label: String, click: () -> Unit, selected: Boolean = false, enabled: Boolean = true) {
     val style = RoundedCornerShape(6.dp)
-    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (selected) brass else deck).border(1.dp, if (selected) brass else line, style)
+    val inSettings = LocalSettings.current
+    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (!selected) deck else if (inSettings) Color(0xff544127) else brass).border(1.dp, if (selected) brass else line, style)
         .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
-        Engraving(label, if (selected) ink else if (enabled) paper else muted, 11)
+        Engraving(label, if (selected && !inSettings) ink else if (enabled) paper else muted, if (inSettings) 13 else 11)
     }
 }
 

@@ -52,7 +52,7 @@ internal fun InstantPaperSwatch(app: MainActivity, film: Film, modifier: Modifie
         val width = minOf(size.width * .88f, size.height * format.paperAspect * .9f)
         val frame = format.frame(width / format.sheetWidth)
         translate((size.width - frame.width) / 2, (size.height - frame.height) / 2) {
-            drawIntoCanvas { InstantPaperRenderer.draw(it.nativeCanvas, frame, format) }
+            drawIntoCanvas { InstantPaperRenderer.draw(it.nativeCanvas, frame, format, stock = app.printStock) }
             drawRect(Brush.verticalGradient(colors), Offset(frame.left, frame.top), Size(frame.photoWidth, frame.photoHeight))
         }
     }
@@ -97,7 +97,7 @@ internal fun InstantShootingDeck(app: MainActivity) {
             FilmText(model.format.title + " · " + app.instantFrames, fontSize = 10.sp, color = brass)
         }
     }
-    if (settings) DirectSettingsDialog(app) { settings = false }
+    if (settings) androidx.compose.runtime.CompositionLocalProvider(LocalSettings provides true) { DirectSettingsDialog(app) { settings = false } }
 }
 
 @Composable
@@ -117,5 +117,26 @@ internal fun InstantFinderOverlay(focus: Offset?, spot: MeteringZone?, modifier:
         focus?.let { drawCircle(brass, half * 1.6f, it, style = Stroke(1.dp.toPx())) }
         spot?.let { drawRect(brass, Offset(it.left * size.width, it.top * size.height),
             Size((it.right - it.left) * size.width, (it.bottom - it.top) * size.height), style = Stroke(1.dp.toPx())) }
+    }
+}
+
+
+@Composable
+internal fun PrintStockPicker(value: PrintStock, onChange: (PrintStock) -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag("print-stock"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PrintStock.entries.forEach { stock ->
+            val selected = stock == value
+            Column(Modifier.weight(1f).clip(shape).background(deck)
+                .border(if (selected) 2.dp else 1.dp, if (selected) brass else line, shape)
+                .clickable(role = Role.RadioButton) { onChange(stock) }.padding(5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                InstantPaperRenderer.texture(stock)?.let { paper ->
+                    Image(paper.asImageBitmap(), null, Modifier.fillMaxWidth().height(29.dp).clip(shape),
+                        contentScale = ContentScale.Crop)
+                }
+                FilmText(stock.title, color = if (selected) brass else paper, fontSize = 12.sp,
+                    maxLines = 1, modifier = Modifier.padding(vertical = 3.dp))
+            }
+        }
     }
 }
