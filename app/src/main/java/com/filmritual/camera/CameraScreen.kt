@@ -58,6 +58,13 @@ internal val shape = RoundedCornerShape(10.dp)
 internal val mono = FontFamily.Monospace
 
 @Composable
+internal fun CurtaynTheme(colorScheme: ColorScheme, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = colorScheme) {
+        CompositionLocalProvider(LocalContentColor provides paper, content = content)
+    }
+}
+
+@Composable
 fun CameraScreen(app: MainActivity) {
     var settings by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
@@ -68,11 +75,11 @@ fun CameraScreen(app: MainActivity) {
     val scheme = darkColorScheme(primary = brass, onPrimary = ink, background = ink, onBackground = paper,
         surface = deck, onSurface = paper, outline = line, secondary = muted)
     val shutterBlocked = settings || info || original != null || app.picker != null ||
-        app.importingCubes || app.cubeInputHelp != null || app.cubeToDelete != null || app.albumOpen
+        app.importingCubes || app.cubeInputHelp != null || app.cubeToDelete != null || app.lutManagerOpen || app.albumOpen
     SideEffect { app.hardwareShutterBlocked = shutterBlocked }
     DisposableEffect(app) { onDispose { app.hardwareShutterBlocked = true } }
     val textures = rememberBodyTextures()
-    MaterialTheme(colorScheme = scheme) {
+    CurtaynTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(ink)) {
             CameraBody(app.shutter.finish, textures, Modifier.matchParentSize())
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 4.dp)) {
@@ -102,13 +109,14 @@ fun CameraScreen(app: MainActivity) {
                 }
             }
         }
-        if (app.albumOpen) PhotoAlbum(app.albumStart,app::closeAlbum)
-        if (settings) SettingsDialog(app) { settings = false }
+        if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum, app::photosDeleted, app)
+        if (settings) CompositionLocalProvider(LocalSettings provides true) { SettingsDialog(app) { settings = false } }
         if (info) InfoDialog(app) { info = false }
         original?.let { ReferenceDialog(app, it) { original = null } }
         CubeImportDialog(app)
-    CubeInputHelpDialog(app)
-    DeleteCubeDialog(app)
+        CubeInputHelpDialog(app)
+        ImportedLutManager(app)
+        DeleteCubeDialog(app)
     }
 }
 
@@ -270,7 +278,8 @@ internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> U
                 .background(if (selected) brass else ink).border(1.dp, if (selected) brass else line, RoundedCornerShape(5.dp))
                 .semantics { contentDescription = text(camera.lensLabel(focal)) }
                 .clickable(enabled = enabled, role = Role.Button) { onSelect(focal) }, contentAlignment = Alignment.Center) {
-                FilmText(text(camera.lensLabel(focal)), color = if (selected) ink else paper, fontSize = 10.sp, maxLines = 1)
+                val name = text(camera.lensButtonLabel(focal))
+                FilmText(name, color = if (selected) ink else paper, fontSize = if (name.length > 7) 8.sp else 10.sp, maxLines = 1)
             }
         }
     }
@@ -330,7 +339,7 @@ private fun IsoDialog(app: MainActivity, dismiss: () -> Unit) {
 }
 
 @Composable
-private fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
+internal fun FilmArt(app: MainActivity, film: Film, modifier: Modifier) {
     val prepared = app.tiles[film.key]
     val image by produceState<android.graphics.Bitmap?>(null, film.image) {
         value = withContext(Dispatchers.IO) {
@@ -361,6 +370,8 @@ internal fun FilmDeck(app: MainActivity, onOriginal: (Film) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 8.dp).clip(shape).background(deck).border(1.dp, line, shape).padding(9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FilmText("胶卷", color = paper, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Control("管理导入", { app.showLutManager(true) }, enabled = app.libraryReady && !app.importingCubes)
+            Spacer(Modifier.width(6.dp))
             Control(if (app.importingCubes) "正在导入…" else "导入 CUBE", app::pickCubes,
                 enabled = app.libraryReady && !app.importingCubes && app.roll.phase != Phase.CAPTURING)
             Spacer(Modifier.width(8.dp))
@@ -502,7 +513,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         }
                         FilmGrainSettings(app)
                         Toggle("35mm 胶片齿孔", app.filmEdges, app::toggleFilmEdges)
-                        FilmText("随胶卷印上片名、已核对的型号代码、冲洗标记和帧号。即显片保留原画幅。",
+                        FilmText("开启后，拍摄的照片会印上 35mm 齿孔、片名和帧号。",
                             color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
                         ImprintSettings(app)
                         HorizontalDivider(color = line)
@@ -514,7 +525,6 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
             }
             HorizontalDivider(color = line)
             Toggle("声音总开关", app.audio, app::toggleAudio)
-            if(!app.audio && app.camera.systemSoundRequired)FilmText("设备要求播放系统快门声",color=muted,fontSize=11.sp)
             Toggle("机械震感", app.haptics, app::toggleHaptic)
             if (app.haptics) {
                 FilmText("震感强度", fontSize = 12.sp, color = muted)
@@ -556,9 +566,10 @@ private fun Badge(label: String, color: Color = paper) {
 @Composable
 internal fun Control(label: String, click: () -> Unit, selected: Boolean = false, enabled: Boolean = true) {
     val style = RoundedCornerShape(6.dp)
-    Box(Modifier.clip(style).background(if (selected) brass else deck).border(1.dp, if (selected) brass else line, style)
-        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 9.dp, vertical = 7.dp)) {
-        Engraving(label, if (selected) ink else if (enabled) paper else muted, 11)
+    val inSettings = LocalSettings.current
+    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (!selected) deck else if (inSettings) Color(0xff544127) else brass).border(1.dp, if (selected) brass else line, style)
+        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+        Engraving(label, if (selected && !inSettings) ink else if (enabled) paper else muted, if (inSettings) 13 else 11)
     }
 }
 

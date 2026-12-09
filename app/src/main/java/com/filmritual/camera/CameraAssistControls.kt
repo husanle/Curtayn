@@ -108,7 +108,7 @@ internal fun DeleteCubeChip(app: MainActivity, film: Film) {
 internal fun DeleteCubeDialog(app: MainActivity) {
     val film = app.cubeToDelete ?: return
     AlertDialog(onDismissRequest = app::cancelCubeDelete, title = { FilmText("删除 CUBE") },
-        text = { Column { FilmText(film.label, fontWeight = FontWeight.Bold); FilmText("删除这份已导入的 CUBE？手机中的源文件会保留。", fontSize = 12.sp) } },
+        text = { Column { FilmText(if (app.cubesToDelete.size == 1) film.label else app.text("已选择 ") + app.cubesToDelete.size, fontWeight = FontWeight.Bold); FilmText("删除已导入的 CUBE？手机中的源文件会保留。", fontSize = 12.sp) } },
         confirmButton = { TextButton(app::confirmCubeDelete, enabled = !app.deleteCubeBusy, modifier = Modifier.testTag("cube-delete-confirm")) { FilmText(if (app.deleteCubeBusy) "正在删除…" else "删除") } },
         dismissButton = { TextButton(app::cancelCubeDelete, enabled = !app.deleteCubeBusy) { FilmText("取消") } })
 }

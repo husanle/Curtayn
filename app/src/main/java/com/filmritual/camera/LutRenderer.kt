@@ -186,81 +186,97 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         }
     }
 
-    /** Only one output band and one GPU tile are resident, even for 200 MP images. */
+    internal fun renderImport(open: () -> PhotoPixels, look: FilmRender, edge: FilmEdge?, output: File,
+        callback: (Result<EncodedPhoto>) -> Unit) {
+        val posted = handler.post {
+            val result = runCatching {
+                check(!closing)
+                open().use { renderPixels(it, it.transform, look, edge, null, output) }
+            }
+            if (result.isFailure) output.delete()
+            callback(result)
+        }
+        if (!posted) callback(Result.failure(java.util.concurrent.CancellationException()))
+    }
+
+    /** Bound output storage independently of pixel count. No full-size output bitmap. */
     @Suppress("DEPRECATION")
     private fun renderStream(jpeg: ByteArray, transform: PhotoTransform, selected: FilmRender, edge: FilmEdge?,
         imprint: DateImprint?, output: File): EncodedPhoto {
-        val decoder = checkNotNull(BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false))
+        val source = checkNotNull(BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false))
+        return PhotoPixels(source, transform).use { renderPixels(it, transform, selected, edge, imprint, output) }
+    }
+
+    private fun renderPixels(decoder: PhotoPixels, transform: PhotoTransform, selected: FilmRender, edge: FilmEdge?,
+        imprint: DateImprint?, output: File): EncodedPhoto {
+        val current = gpu ?: Gpu().also { gpu = it }
+        current.use(current.buffer)
+        val orientation = PhotoOrientation(decoder.width, decoder.height, transform.rotation)
+        val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
+        val photoLeft = strip?.photoLeft ?: 0
+        val photoTop = strip?.photoTop ?: 0
+        val outputWidth = strip?.width ?: orientation.width
+        val outputHeight = strip?.height ?: orientation.height
+        val photo = RectF(photoLeft.toFloat(), photoTop.toFloat(),
+            (photoLeft + orientation.width).toFloat(),
+            (photoTop + orientation.height).toFloat())
+        val placement = transform.matrix(decoder.width, decoder.height).apply {
+            postTranslate(photoLeft.toFloat(), photoTop.toFloat())
+        }
+        val inverse = android.graphics.Matrix().also { check(placement.invert(it)) }
+        val maxTexture = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE,it,0) }[0]
+        val tile = minOf(1024,maxTexture).also { check(it>0) }
+        val bytes = ByteBuffer.allocateDirect(minOf(tile,decoder.width)*minOf(tile,decoder.height)*4)
+        val framebuffer = IntArray(1).also { glGenFramebuffers(1,it,0) }[0]
+        glActiveTexture(GL_TEXTURE0)
+        val input = texture(GL_TEXTURE_2D); val target = texture(GL_TEXTURE_2D)
+        val options = BitmapFactory.Options().apply { inPreferredConfig=Bitmap.Config.ARGB_8888; inPreferredColorSpace=ColorSpace.get(ColorSpace.Named.SRGB) }
+        val seed = selected.grainSeed ?: grainSeed
+        val bandRows = outputBandRows(outputWidth, outputHeight)
+        val band = Bitmap.createBitmap(outputWidth,bandRows,Bitmap.Config.ARGB_8888)
         try {
-            val current = gpu ?: Gpu().also { gpu = it }
-            current.use(current.buffer)
-            val orientation = PhotoOrientation(decoder.width, decoder.height, transform.rotation)
-            val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
-            val photoLeft = strip?.photoLeft ?: 0
-            val photoTop = strip?.photoTop ?: 0
-            val outputWidth = strip?.width ?: orientation.width
-            val outputHeight = strip?.height ?: orientation.height
-            val photo = RectF(photoLeft.toFloat(), photoTop.toFloat(),
-                (photoLeft + (orientation.width)).toFloat(),
-                (photoTop + (orientation.height)).toFloat())
-            val placement = transform.matrix(decoder.width, decoder.height).apply {
-                postTranslate((photoLeft-0).toFloat(), (photoTop-0).toFloat())
-            }
-            val inverse = android.graphics.Matrix().also { check(placement.invert(it)) }
-            val maxTexture = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE,it,0) }[0]
-            val tile = minOf(1024,maxTexture).also { check(it>0) }
-            val bytes = ByteBuffer.allocateDirect(tile*tile*4)
-            val framebuffer = IntArray(1).also { glGenFramebuffers(1,it,0) }[0]
-            glActiveTexture(GL_TEXTURE0)
-            val input = texture(GL_TEXTURE_2D); val target = texture(GL_TEXTURE_2D)
-            val options = BitmapFactory.Options().apply { inPreferredConfig=Bitmap.Config.ARGB_8888; inPreferredColorSpace=ColorSpace.get(ColorSpace.Named.SRGB) }
-            val seed = selected.grainSeed ?: grainSeed
-            val bandRows = minOf(128,outputHeight)
-            val band = Bitmap.createBitmap(outputWidth,bandRows,Bitmap.Config.ARGB_8888)
-            try {
-                StreamingJpeg(output,outputWidth,outputHeight).use { encoder ->
-                    for (bandTop in 0 until outputHeight step bandRows) {
-                        band.eraseColor(android.graphics.Color.BLACK)
-                        val rows = minOf(bandRows,outputHeight-bandTop)
-                        val canvas = Canvas(band)
-                        canvas.translate(0f,-bandTop.toFloat())
-                        if (strip!=null && edge!=null) canvas.drawFilmStrip(strip,edge)
-                        val area=RectF(0f,bandTop.toFloat(),outputWidth.toFloat(),(bandTop+rows).toFloat())
-                        if (area.intersect(photo)) {
-                            inverse.mapRect(area)
-                            val left=floor(area.left).toInt().coerceIn(0,decoder.width)
-                            val top=floor(area.top).toInt().coerceIn(0,decoder.height)
-                            val right=ceil(area.right).toInt().coerceIn(left,decoder.width)
-                            val bottom=ceil(area.bottom).toInt().coerceIn(top,decoder.height)
-                            val saved=canvas.save();canvas.clipRect(photo);canvas.concat(placement)
-                            for (y in top until bottom step tile) for(x in left until right step tile) {
-                                val region=Rect(x,y,minOf(x+tile,right),minOf(y+tile,bottom))
-                                val source=checkNotNull(decoder.decodeRegion(region,options))
-                                try { glBindTexture(GL_TEXTURE_2D,input);GLUtils.texImage2D(GL_TEXTURE_2D,0,source,0) } finally {source.recycle()}
-                                glBindTexture(GL_TEXTURE_2D,target)
-                                glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,region.width(),region.height(),0,GL_RGBA,GL_UNSIGNED_BYTE,null)
-                                glBindFramebuffer(GL_FRAMEBUFFER,framebuffer)
-                                glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0)
-                                check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE)
-                                glViewport(0,0,region.width(),region.height())
-                                draw(current,current.stillProgram,GL_TEXTURE_2D,input,identity,selected,minOf(decoder.width,decoder.height),x,y,seed)
-                                bytes.clear();glReadPixels(0,0,region.width(),region.height(),GL_RGBA,GL_UNSIGNED_BYTE,bytes)
-                                check(glGetError()==GL_NO_ERROR) { "成片颜色处理失败" };bytes.rewind()
-                                val result=Bitmap.createBitmap(region.width(),region.height(),Bitmap.Config.ARGB_8888)
-                                try {result.copyPixelsFromBuffer(bytes);canvas.drawBitmap(result,x.toFloat(),y.toFloat(),null)}finally{result.recycle()}
-                            }
-                            canvas.restoreToCount(saved)
+            StreamingJpeg(output,outputWidth,outputHeight).use { encoder ->
+                for (bandTop in 0 until outputHeight step bandRows) {
+                    band.eraseColor(android.graphics.Color.BLACK)
+                    val rows = minOf(bandRows,outputHeight-bandTop)
+                    val canvas = Canvas(band)
+                    canvas.translate(0f,-bandTop.toFloat())
+                    if (strip!=null) canvas.drawFilmStrip(strip,edge)
+                    val area=RectF(0f,bandTop.toFloat(),outputWidth.toFloat(),(bandTop+rows).toFloat())
+                    if (area.intersect(photo)) {
+                        inverse.mapRect(area)
+                        val left=floor(area.left).toInt().coerceIn(0,decoder.width)
+                        val top=floor(area.top).toInt().coerceIn(0,decoder.height)
+                        val right=ceil(area.right).toInt().coerceIn(left,decoder.width)
+                        val bottom=ceil(area.bottom).toInt().coerceIn(top,decoder.height)
+                        val saved=canvas.save();canvas.clipRect(photo);canvas.concat(placement)
+                        for (y in top until bottom step tile) for(x in left until right step tile) {
+                            val region=Rect(x,y,minOf(x+tile,right),minOf(y+tile,bottom))
+                            val source=checkNotNull(decoder.decodeRegion(region,options))
+                            try { glBindTexture(GL_TEXTURE_2D,input);GLUtils.texImage2D(GL_TEXTURE_2D,0,source,0) } finally {source.recycle()}
+                            glBindTexture(GL_TEXTURE_2D,target)
+                            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,region.width(),region.height(),0,GL_RGBA,GL_UNSIGNED_BYTE,null)
+                            glBindFramebuffer(GL_FRAMEBUFFER,framebuffer)
+                            glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0)
+                            check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE)
+                            glViewport(0,0,region.width(),region.height())
+                            draw(current,current.stillProgram,GL_TEXTURE_2D,input,identity,selected,minOf(decoder.width,decoder.height),x,y,seed)
+                            bytes.clear();glReadPixels(0,0,region.width(),region.height(),GL_RGBA,GL_UNSIGNED_BYTE,bytes)
+                            check(glGetError()==GL_NO_ERROR) { "成片颜色处理失败" };bytes.rewind()
+                            val result=Bitmap.createBitmap(region.width(),region.height(),Bitmap.Config.ARGB_8888)
+                            try {result.copyPixelsFromBuffer(bytes);canvas.drawBitmap(result,x.toFloat(),y.toFloat(),null)}finally{result.recycle()}
                         }
-                        imprint?.let { canvas.drawFilmDateImprint(it,photo,orientation.rotation) }
-                        encoder.write(band,rows)
+                        canvas.restoreToCount(saved)
                     }
-                    encoder.finish()
+                    imprint?.let { canvas.drawFilmDateImprint(it,photo,orientation.rotation) }
+                    encoder.write(band,rows)
                 }
-            } finally {
-                band.recycle();glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,intArrayOf(framebuffer),0);deleteTextures(input,target)
+                encoder.finish()
             }
-            return EncodedPhoto(output,outputWidth,outputHeight)
-        } finally { decoder.recycle() }
+        } finally {
+            band.recycle();glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,intArrayOf(framebuffer),0);deleteTextures(input,target)
+        }
+        return EncodedPhoto(output,outputWidth,outputHeight)
     }
 
     @Suppress("DEPRECATION")

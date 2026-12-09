@@ -1,29 +1,24 @@
 package com.filmritual.camera
 
-import android.content.ContentValues
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
-import android.media.MediaActionSound
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeoutException
-import android.provider.MediaStore
 import android.util.Size
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
-import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
@@ -42,9 +37,6 @@ import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
-import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -77,6 +69,7 @@ class CameraPipeline(
     private var lastReady: Int? = null
     private var fallbackPrimary: CameraPath? = null
     private var primaryIntrinsic: Float?=null
+    private val moduleDetails = linkedMapOf<Pair<String,String?>,String>()
     private var mainLens: Int? = null
     private var unavailable = emptySet<Int>()
     private var detached = false
@@ -97,6 +90,7 @@ class CameraPipeline(
     private var compatibleZoom = false
     private var zoomRequest = 0
     private var previewReady = false
+    private var routeOpticalConfirmed = true
     private var zoomPending = false
     private var diagnosticCatalog = ""
     private var diagnosticAt = 0L
@@ -116,8 +110,6 @@ class CameraPipeline(
     private val previewWatchdog = PreviewWatchdog(handler, SystemClock::elapsedRealtime,
         { !closed && state.ready && !captureInProgress && foreground() && view.isAttachedToWindow && view.isShown },
         { heartbeat.snapshot().lastAt }, { previewStopped() })
-    private var soundRequired = false
-    private val mandatorySound = MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
     private val renderer = LutRenderer(cubes, { token, error -> main.execute {
         if (!closed && generation == token) sessionFailure?.invoke(error.message ?: "实时着色失败")
     } }) { token ->
@@ -125,7 +117,7 @@ class CameraPipeline(
         if (serial != null && token == frameGeneration && serial >= frameGoal && frameNoticePending.compareAndSet(false, true)) {
             main.execute {
                 frameNoticePending.set(false)
-                if (!closed && generation == token && capture != null && !zoomPending && heartbeat.snapshot().frames >= frameGoal) {
+                if (!closed && generation == token && capture != null && !zoomPending && routeOpticalConfirmed && heartbeat.snapshot().frames >= frameGoal) {
                     frameGoal = Long.MAX_VALUE
                     previewReady = true
                     state.current?.let { lastReady = it }
@@ -217,7 +209,7 @@ class CameraPipeline(
     }
 
     private fun updateAvailable() {
-        val native = paths.keys - unavailable
+        val native = paths.keys
         val equivalents = paths.mapValues { it.value.first().equivalent }
         show(state.copy(available = native, lensLabels = nativeLensLabels(native, mainLens, frontCamera, equivalents), lensEquivalents = equivalents))
     }
@@ -299,6 +291,7 @@ class CameraPipeline(
 
     private fun scan(source: ProcessCameraProvider) {
         scannedJpegSizes.clear()
+        moduleDetails.clear()
         val manager = context.getSystemService(CameraManager::class.java)
         val facing = if (frontCamera) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
         val logical = source.availableCameraInfos.mapNotNull { info ->
@@ -330,7 +323,7 @@ class CameraPipeline(
                 val alternate = Camera2CameraInfo.from(cameraInfo)
                 val standalone = toPath(metadata, parent, null, alternate = alternate,intrinsicRatio=runCatching{cameraInfo.intrinsicZoomRatio}.getOrNull())
                 if (parent == primary) fallbackPrimary = standalone ?: CameraPath(parent, null, Double.NaN, Float.NaN)
-                if (standalone != null) add(standalone) else report += "id=$parent: no usable JPEG/sensor geometry"
+                if (standalone != null) add(standalone) else report += "id=$parent: no public RGB JPEG/YUV path or optical metadata"
                 // Query both public APIs; retain cached CameraX metadata when a vendor's
                 // direct getCameraCharacteristics call fails for a physical-only ID.
                 val physicalInfos = if (frontCamera) emptyMap() else runCatching {
@@ -343,7 +336,7 @@ class CameraPipeline(
                     val info = runCatching { manager.getCameraCharacteristics(physical) }.getOrNull()
                     val found = toPath(info, parent, physical, metadata,physicalInfos[physical]?.let{Camera2CameraInfo.from(it)},
                         runCatching{physicalInfos[physical]?.intrinsicZoomRatio}.getOrNull())
-                    if (found != null) add(found) else report += "id=$parent/$physical: no RGB JPEG path or sensor geometry"
+                    if (found != null) add(found) else report += "id=$parent/$physical: no public RGB JPEG/YUV path or optical metadata"
                 }
             }
         }
@@ -351,6 +344,7 @@ class CameraPipeline(
         mainLens = fallbackPrimary?.let { primaryPath ->
             paths.entries.firstOrNull { primaryPath in it.value }?.key
         }
+        report += moduleDetails.values
         report += candidates.map { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
         diagnosticCatalog = report.joinToString("\n")
         val switchable = runCatching { source.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) && source.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false)
@@ -366,6 +360,10 @@ class CameraPipeline(
         val ownMap = read(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val ownJpeg = runCatching { ownMap?.getOutputSizes(ImageFormat.JPEG).orEmpty().toList() +
             ownMap?.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty().toList() }.getOrDefault(emptyList())
+        val ownYuv = runCatching { ownMap?.getOutputSizes(ImageFormat.YUV_420_888).orEmpty() }.getOrDefault(emptyArray())
+        moduleDetails[parent to physical] = "metadata=$parent/${physical ?: "auto"} orientation=${read(CameraCharacteristics.SENSOR_ORIENTATION)} " +
+            "sensor=${read(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)} apertures=${read(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)?.joinToString()} " +
+            "jpegMax=${ownJpeg.maxByOrNull { it.width.toLong()*it.height }} yuvMax=${ownYuv.maxByOrNull { it.width.toLong()*it.height }}"
         val capabilities = read(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
         if (read(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT) == CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT_NIR) return null
         if (CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT in capabilities &&
@@ -373,7 +371,7 @@ class CameraPipeline(
         val parentJpeg = runCatching { fallback?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.let {
             !it.getOutputSizes(ImageFormat.JPEG).isNullOrEmpty() || !it.getHighResolutionOutputSizes(ImageFormat.JPEG).isNullOrEmpty()
         } == true }.getOrDefault(false)
-        if (ownJpeg.isEmpty() && !parentJpeg) return null
+        if (ownJpeg.isEmpty() && ownYuv.isEmpty() && !parentJpeg) return null
         if (ownJpeg.isNotEmpty()) scannedJpegSizes[parent to physical] = ownJpeg.filter { it.width > 0 && it.height > 0 }.toSet()
         val sensor = read(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
         val focal = read(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull { it.isFinite() && it > 0 }
@@ -407,9 +405,12 @@ class CameraPipeline(
     fun switchTo(equiv: Int, force: Boolean = false, recovering: Boolean = false) {
         if (closed || captureInProgress || (!force && state.ready && state.current == equiv)) return
         val source = provider ?: return
+        // A failed attempt does not erase real hardware from the catalogue. Explicit taps retry it.
+        if (!force && !recovering && equiv in unavailable) { unavailable = unavailable - equiv; updateAvailable() }
         val candidates = (if (recovering) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else
             cameraRoutes(paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty(),
-                fallbackPrimary, equiv in zoomFocals() && equiv != mainLens, compatibleZoom))
+                fallbackPrimary, equiv in zoomFocals() && equiv != mainLens,
+                compatibleZoom || preferAutomaticLogicalRoute(android.os.Build.MANUFACTURER)))
             .ifEmpty { if (equiv == 0 || equiv == mainLens) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else emptyList() }
 
         if (candidates.isEmpty()) return
@@ -440,6 +441,7 @@ class CameraPipeline(
             val route = candidates.getOrNull(index) ?: run { failed("已尝试可用连接方式"); return }
             val selected = route.path
             val useCompatible = route.logicalZoom
+            val expectedOptics = paths[equiv].orEmpty()
             fun retry(message: String, skipProfile: Boolean = false) {
                 if (closed || request != attempt) return
                 if (!foreground()) { failed(message); return }
@@ -451,6 +453,7 @@ class CameraPipeline(
             }
             zoomWait?.cancel(); zoomWait = null
             previewReady = false; zoomPending = false
+            routeOpticalConfirmed = !useCompatible || expectedOptics.isEmpty()
             frameGeneration = -1; frameGoal = Long.MAX_VALUE
             camera = null; metering.bind(null); capture = null; active = null
             val token = ++generation
@@ -458,7 +461,7 @@ class CameraPipeline(
             frameNoticePending.set(false)
             sessionFailure = { if (generation == token) retry(it) }
             show(state.copy(ready = false, switching = true, current = equiv.takeIf { it != 0 },
-                available = state.available - unavailable, exposure = Exposure.UNKNOWN, stillSize = null,
+                available = paths.keys, exposure = Exposure.UNKNOWN, stillSize = null,
                 metering = MeteringStatus.WAITING, lensNotice = null, message = "正在打开镜头…"))
             val selector = CameraSelector.Builder().addCameraFilter { infos -> infos.filter { Camera2CameraInfo.from(it).cameraId == selected.parent } }
                 .apply { selected.physical?.let { setPhysicalCameraId(it) } }.build()
@@ -497,6 +500,10 @@ class CameraPipeline(
                     val sensorIso = outputResult.get(CaptureResult.SENSOR_SENSITIVITY)
                     main.execute {
                         if (!closed && generation == token) {
+                            if (useCompatible && !routeOpticalConfirmed && logicalLensConfirmed(expectedOptics, physicalId, focal)) {
+                                routeOpticalConfirmed = true
+                                recordLensEvent("logical route optical module confirmed: id=$physicalId focal=$focal")
+                            }
                             if (ae != state.exposure) show(state.copy(exposure = ae))
                             if (!captureInProgress) metering.onFrame(crop,
                                 outputResult.get(CaptureResult.CONTROL_AE_REGIONS) ?: result.get(CaptureResult.CONTROL_AE_REGIONS),
@@ -546,13 +553,9 @@ class CameraPipeline(
                 val zoomStarted = changeZoom(equiv, nativeOnly = !useCompatible,
                     onFailure = { reason -> retry(reason, skipProfile = true) })
                 if (!zoomStarted) { retry("变焦不可用", skipProfile = true); return@onSuccess }
-                soundRequired = runCatching{CameraInfo.mustPlayShutterSound()}.getOrElse{
-                    recordLensEvent("system shutter policy unavailable: ${it.javaClass.simpleName}");false}
-                show(state.copy(systemSoundRequired=soundRequired))
-                recordLensEvent("system shutter sound required=$soundRequired")
                 handler.postDelayed({
                     if (!closed && request == attempt && generation == token && !previewReady) retry("镜头没有持续输出画面")
-                }, minOf(5000L, maxOf(1L, expiresAt - SystemClock.elapsedRealtime())))
+                }, minOf(if (auxiliary && candidates.size > 1) 2500L else 5000L, maxOf(1L, expiresAt - SystemClock.elapsedRealtime())))
             }.onFailure { error -> retry("${error.javaClass.simpleName}: ${error.message ?: "相机组合不支持"}") }
         }
         val first = candidates.first()
@@ -576,10 +579,15 @@ class CameraPipeline(
         captureInProgress = true
         val path = active
         val equivalent = state.current?.let { state.lensEquivalents[it] ?: it.toDouble() }
-        val required = soundRequired
         val target = activeCapabilities?.target ?: requestedJpegMaximum?.let { CaptureTarget(it,CapturePixelMode.DEFAULT) }
         val expectedMaximum = target?.size ?: requestedJpegMaximum ?: session.resolutionInfo?.resolution
+        val physicalOrientationDiffers = path?.physical?.let { physical -> runCatching {
+            val manager = context.getSystemService(CameraManager::class.java)
+            manager.getCameraCharacteristics(physical).get(CameraCharacteristics.SENSOR_ORIENTATION) !=
+                manager.getCameraCharacteristics(path.parent).get(CameraCharacteristics.SENSOR_ORIENTATION)
+        }.getOrDefault(false) } ?: false
         val useFullSensor = target!=null && (target.mode==CapturePixelMode.MAXIMUM ||
+            physicalOrientationDiffers ||
             session.resolutionInfo?.resolution?.let { it.width.toLong()*it.height < target.size.width.toLong()*target.size.height }!=false)
         fun done(result: Result<SavedFrame>) = main.execute {
             captureInProgress = false
@@ -590,12 +598,12 @@ class CameraPipeline(
             if (!closed && useFullSensor) state.current?.let { switchTo(it,force=true) }
             if (detached) release()
         }
-        fun exposed() { main.execute { if(required)mandatorySound.play(MediaActionSound.SHUTTER_CLICK);if(!closed)onExposed() } }
+        fun exposed() { main.execute { if (!closed) onExposed() } }
         fun process(frame: CapturedJpeg) {
-            val transform=PhotoTransform.from(frame.rotation,frame.exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION,0))
+            val transform=PhotoTransform.from(frame.rotation,frame.exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION,0),frame.normalExifUpright)
             val output=runCatching{File.createTempFile("rendered-", ".jpg",context.cacheDir)}.getOrElse{done(Result.failure(it));return}
             renderer.renderToFile(frame.bytes, transform, film, edge, imprint, output) { result ->
-                io.execute { done(result.mapCatching { filtered -> save(filtered, frame.exif, equivalent, path, film) }) }
+                io.execute { done(result.mapCatching { filtered -> publishPhoto(context, filtered, frame.exif, equivalent, path, film) }) }
             }
         }
         if(useFullSensor && target!=null && path!=null) {
@@ -603,7 +611,7 @@ class CameraPipeline(
             val rotation=runCatching {
                 val info=context.getSystemService(CameraManager::class.java).getCameraCharacteristics(path.physical ?: path.parent)
                 val sensor=info.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
-                (sensor+(if(frontCamera)1 else -1)*deviceRotation*90+360)%360
+                jpegRotationForSensor(sensor,deviceRotation,frontCamera)
             }.getOrDefault(0)
             val ev=state.meteringEv?.let { if(state.exposureRange.step>0)(it/state.exposureRange.step).toInt() else 0 } ?: 0
             ++generation;frameGeneration=-1;sessionFailure=null;switchTimeout?.let(handler::removeCallbacks)
@@ -646,62 +654,16 @@ class CameraPipeline(
         require(image.format == ImageFormat.JPEG) { "相机没有返回 JPEG" }
         val buffer = image.planes.first().buffer
         val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
-        return checkedJpeg(bytes,image.imageInfo.rotationDegrees,expectedMaximum)
+        return checkedJpeg(bytes,image.imageInfo.rotationDegrees,expectedMaximum,normalExifUpright=false)
     }
-    private fun checkedJpeg(bytes: ByteArray,rotation: Int,expectedMaximum: Size?): CapturedJpeg {
+    private fun checkedJpeg(bytes: ByteArray,rotation: Int,expectedMaximum: Size?,normalExifUpright: Boolean=true): CapturedJpeg {
         val dimensions = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dimensions)
         val actual = Size(dimensions.outWidth, dimensions.outHeight)
         main.execute { if (!closed) recordLensEvent("JPEG actual=$actual expectedMaximum=$expectedMaximum") }
         if (!jpegMeetsMaximum(actual, expectedMaximum)) throw MaximumResolutionException()
         return CapturedJpeg(bytes, rotation,
-            runCatching { ExifInterface(bytes.inputStream()) }.getOrNull())
-    }
-
-    private fun save(photo: EncodedPhoto, original: ExifInterface?, equivalent: Double?, path: CameraPath?, look: FilmRender): SavedFrame {
-        val name = "Film_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg"
-        val temp = photo.file
-        val resolver = context.contentResolver
-        var pending: Uri? = null
-        try {
-            val exif = ExifInterface(temp)
-            val tags = listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_EXPOSURE_TIME,
-                ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL,
-                ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_EXPOSURE_BIAS_VALUE)
-            for (tag in tags) original?.getAttribute(tag)?.let { exif.setAttribute(tag, it) }
-            exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
-            val appName = context.getString(R.string.app_name)
-            exif.setAttribute(ExifInterface.TAG_SOFTWARE, appName)
-            exif.setAttribute(ExifInterface.TAG_USER_COMMENT, appName + ": " + look.film.brand + " " +
-                look.film.label + " / LUT strength " + look.strength + " / added grain " + look.grainAmount + " / grain reference ISO " + look.iso)
-            if (equivalent != null && equivalent.isFinite() && equivalent>0 && path != null) {
-                exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, kotlin.math.round(equivalent).toInt().toString())
-                if (original?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null && path.focal.isFinite() && path.focal > 0)
-                    exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, (path.focal * 1000).toInt().toString() + "/1000")
-            }
-            exif.saveAttributes()
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, curtaynPhotoDirectory(context))
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
-            pending = uri
-            checkNotNull(resolver.openOutputStream(uri)).use { output -> temp.inputStream().use { it.copyTo(output) } }
-            check(resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) == 1)
-            pending = null
-            val square = runCatching{resolver.loadThumbnail(uri, Size(140,140), null)}.getOrElse {
-                val options=android.graphics.BitmapFactory.Options().apply {
-                    var sample=1;while(maxOf(photo.width,photo.height)/sample>280)sample*=2;inSampleSize=sample
-                }
-                android.graphics.BitmapFactory.decodeFile(temp.path,options) ?: Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888)
-            }
-            return SavedFrame(uri, square, photo.width, photo.height)
-        } finally {
-            pending?.let { runCatching { resolver.delete(it, null, null) } }
-            temp.delete()
-        }
+            runCatching { ExifInterface(bytes.inputStream()) }.getOrNull(),normalExifUpright)
     }
 
     private fun show(updated: CameraState) { state = updated.copy(deviceRotation = deviceRotation, frontCamera = frontCamera); onState(state) }
@@ -719,9 +681,9 @@ class CameraPipeline(
         if (!captureInProgress) release()
     }
 
-    private fun release() { renderer.close(); mandatorySound.release(); io.shutdown() }
+    private fun release() { renderer.close(); io.shutdown() }
 
-    private data class CapturedJpeg(val bytes: ByteArray, val rotation: Int, val exif: ExifInterface?)
+    private data class CapturedJpeg(val bytes: ByteArray, val rotation: Int, val exif: ExifInterface?,val normalExifUpright: Boolean=true)
 }
 
 enum class Exposure { UNKNOWN, METERING, READY, LOW }
@@ -731,5 +693,5 @@ data class CameraState(val ready: Boolean = false, val current: Int? = null, val
     val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0,
     val frontCamera: Boolean = false, val canSwitchCamera: Boolean = false, val lensLabels: Map<Int, String> = emptyMap(),
     val switching: Boolean = false, val lensNotice: String? = null, val visibility: CameraVisibility = CameraVisibility(), val lensEquivalents: Map<Int, Double> = emptyMap(), val exposureRange: ExposureDialRange = ExposureDialRange(),
-    val maximumSize: Size? = null, val maximumMode: String = "",val systemSoundRequired: Boolean=false)
-data class SavedFrame(val uri: Uri, val thumb: Bitmap, val width: Int, val height: Int)
+    val maximumSize: Size? = null, val maximumMode: String = "")
+data class SavedFrame(val uri: Uri, val width: Int, val height: Int)

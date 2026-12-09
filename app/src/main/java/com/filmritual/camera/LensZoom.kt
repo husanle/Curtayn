@@ -28,5 +28,15 @@ internal fun nativeLensLabels(native: Set<Int>, main: Int?, front: Boolean = fal
     } + native.filter{!equivalent(it).isFinite()}.sorted().mapIndexed{index,key->key to if(key==main)"主摄" else "镜头 ${index+1}"}.toMap()
 }
 
-internal fun CameraState.lensLabel(focal: Int? = current): String = lensLabels[focal]
-    ?: if (available.size > 1 && focal in available) "镜头 ${available.sortedBy { lensEquivalents[it] ?: it.toDouble() }.indexOf(focal) + 1}" else "镜头"
+internal fun CameraState.lensButtonLabel(focal: Int?): String =
+    lensLabels[focal] ?: if (available.size > 1 && focal in available)
+        "镜头 ${available.sortedBy { lensEquivalents[it] ?: it.toDouble() }.indexOf(focal) + 1}" else "镜头"
+
+internal fun CameraState.lensLabel(focal: Int? = current): String {
+    val label = lensButtonLabel(focal)
+    val main = visibility.mainFocal
+    val base = lensEquivalents[main]
+    val view = lensEquivalents[focal]
+    return if (!frontCamera && focal != main && base != null && base.isFinite() && base > 0 && view != null && view.isFinite() && view > 0)
+        label + " " + String.format(java.util.Locale.US,"%.1f×",view/base) else label
+}

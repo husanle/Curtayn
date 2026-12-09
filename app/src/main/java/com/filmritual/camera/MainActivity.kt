@@ -57,8 +57,12 @@ class MainActivity : ComponentActivity() {
         private set
     internal var horizon by mutableStateOf<HorizonReading?>(null)
         private set
-    var cubeToDelete by mutableStateOf<Film?>(null)
+    var cubesToDelete by mutableStateOf(emptyList<Film>())
         private set
+    val cubeToDelete get() = cubesToDelete.firstOrNull()
+    var lutManagerOpen by mutableStateOf(false)
+        private set
+    fun showLutManager(open: Boolean) { if (!deleteCubeBusy) lutManagerOpen = open }
     var deleteCubeBusy by mutableStateOf(false)
         private set
     private var feedbackPreview: Job? = null
@@ -473,10 +477,17 @@ class MainActivity : ComponentActivity() {
         picker = film
         previewFilm()
     }
-    private fun currentRender(): FilmRender {
+    internal fun currentRender(): FilmRender {
         val selected = picker ?: roll.film
         return FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,
             if (selected.isCustomCube) cubeStrength else 1f, if (selected.isCustomCube) cubeGrain else filmGrainAmount)
+    }
+    internal fun importRenderer() = LutRenderer(cubeLibrary::cube, { _, _ -> }, {})
+    internal fun importLooks(): List<Film> = lookArrangement.sort(
+        films.filterNot { cubeInput(it)?.needsAdapter == true }, Film::key)
+    internal fun photosDeleted(uris: Set<Uri>) {
+        if (saved?.uri in uris) saved = null
+        if (albumStart in uris) albumStart = null
     }
     private fun previewFilm() { pipeline?.setFilm(currentRender()) }
     fun changeFilmGrainAmount(value: Float) {
@@ -547,27 +558,39 @@ class MainActivity : ComponentActivity() {
         preferences.edit().putBoolean("horizonEnabled", value).apply()
         if (value) horizonSensor.start() else horizonSensor.stop()
     }
-    fun requestCubeDelete(film: Film) {
-        if (!deleteCubeBusy && !importingCubes && roll.phase != Phase.CAPTURING && cubeLibrary.find(film) != null) cubeToDelete = film
-    }
-    fun cancelCubeDelete() { if (!deleteCubeBusy) cubeToDelete = null }
-    fun confirmCubeDelete() {
-        val selected = cubeToDelete ?: return
+    fun requestCubeDelete(film: Film) = requestCubeDeletes(listOf(film))
+    fun requestCubeDeletes(selected: List<Film>) {
         if (deleteCubeBusy || importingCubes || roll.phase == Phase.CAPTURING) return
+        cubesToDelete = selected.distinctBy(Film::key).filter { cubeLibrary.find(it) != null }
+    }
+    fun cancelCubeDelete() { if (!deleteCubeBusy) cubesToDelete = emptyList() }
+    fun confirmCubeDelete() {
+        val selected = cubesToDelete
+        if (selected.isEmpty() || deleteCubeBusy || importingCubes || roll.phase == Phase.CAPTURING) return
         deleteCubeBusy = true
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { check(cubeLibrary.delete(selected.key)) } }
-            if (result.isSuccess) {
-                films = catalog + cubeLibrary.presets().map(CustomCube::film)
-                if (roll.film.key == selected.key) {
-                    roll = Roll(catalog.firstOrNull { it.key == Film.EKTAR.key } ?: Film.EKTAR).forAdvanceMode(autoAdvance)
-                    filmIso = roll.film.iso; storeRoll()
+            try {
+                val deleted = withContext(Dispatchers.IO) {
+                    selected.mapNotNull { film ->
+                        film.key.takeIf { runCatching { cubeLibrary.delete(it) }.getOrDefault(false) }
+                    }.toSet()
                 }
-                if (picker?.key == selected.key) picker = roll.film
-                if (cubeInputHelp?.key == selected.key) cubeInputHelp = null
-                previewFilm(); notice = "CUBE 已删除"
-            } else notice = "删除失败，请重试"
-            deleteCubeBusy = false; cubeToDelete = null
+                if (deleted.isNotEmpty()) {
+                    films = catalog + cubeLibrary.presets().map(CustomCube::film)
+                    if (roll.film.key in deleted) {
+                        roll = Roll(catalog.firstOrNull { it.key == Film.EKTAR.key } ?: Film.EKTAR).forAdvanceMode(autoAdvance)
+                        filmIso = roll.film.iso
+                        storeRoll()
+                    }
+                    if (picker?.key in deleted) picker = roll.film
+                    if (cubeInputHelp?.key in deleted) cubeInputHelp = null
+                    previewFilm()
+                }
+                notice = if (deleted.size == selected.size) "CUBE 已删除" else "部分 CUBE 未能删除，请重试"
+            } finally {
+                deleteCubeBusy = false
+                cubesToDelete = emptyList()
+            }
         }
     }
     fun wind() {
@@ -584,7 +607,7 @@ class MainActivity : ComponentActivity() {
         val useHaptics = haptics
         val useAudio = audio
         notice = null
-        val edge = if (filmEdges && roll.film.hasPerforations) FilmEdge(roll.film, roll.frames + 1) else null
+        val edge = if (filmEdges) FilmEdge(roll.film, roll.frames + 1) else null
         val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness, imprintOffsetX, imprintOffsetY) }
         val render = currentRender()
         val accepted = pipeline?.shoot(render, edge, imprint, {
