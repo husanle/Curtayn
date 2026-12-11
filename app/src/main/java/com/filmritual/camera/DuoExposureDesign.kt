@@ -21,17 +21,6 @@ internal val MainActivity.exposureDesign get() = when (medium) {
 
 internal val MainActivity.exposureControlBusy get() = busy
 
-internal val DigitalCamera.exposureMount get() = when (this) {
-    DigitalCamera.X100VI -> ControlCircle(.5156f, .473f, .78f)
-    DigitalCamera.G12 -> ControlCircle(.50f, .50f, .82f)
-    DigitalCamera.M9 -> ControlCircle(.5415f, .518f, .50f)
-    DigitalCamera.EOS5D2, DigitalCamera.CONTAX_N -> ControlCircle(.50f, .50f, .82f)
-    else -> ControlCircle(.50f, .50f, .80f)
-}
-
-internal val InstantCamera.exposureMount get() = if (this == InstantCamera.MINI90)
-    ControlCircle(.5567f, .544f, .78f) else ControlCircle(controls.mode.x, controls.mode.y, .705f)
-
 internal val DigitalCamera.styleMount get() = when (this) {
     DigitalCamera.GR3 -> ControlCircle(0.15944f, 0.53087f, 0.48000f)
     DigitalCamera.GR2 -> ControlCircle(0.19722f, 0.51652f, 0.48000f)

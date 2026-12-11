@@ -6,8 +6,6 @@ import android.content.pm.ProviderInfo
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.activity.compose.setContent
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -51,7 +49,10 @@ class AlbumUiTest {
         compose.runOnIdle {
             provider.attachInfo(compose.activity,ProviderInfo().apply{authority="media"})
             ShadowContentResolver.registerProviderInternal("media",provider)
-            compose.activity.setContent { CurtaynTheme(darkColorScheme(surface=deck,onSurface=paper)) { PhotoAlbum(null,{},app=app) } }
+            assertEquals(3, readOwnAlbum(app).size)
+            app.chooseLanguage(LanguageChoice.CHINESE)
+            app.enterCamera(RecordingMedium.FILM)
+            app.openLast()
         }
         compose.waitUntil(15000) {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -60,7 +61,7 @@ class AlbumUiTest {
         compose.onNodeWithText("导入照片").assertIsDisplayed()
         compose.onNodeWithText("选择").performClick()
         compose.onNodeWithTag("album-photo-101").performClick();compose.onNodeWithTag("album-photo-102").performClick()
-        compose.onNodeWithText("套用 LUT").assertIsDisplayed()
+        compose.onNodeWithText("影像暗房").assertIsDisplayed()
         compose.onNodeWithText("删除所选 (2)").performClick()
         compose.onNodeWithText("取消").performClick()
         compose.runOnIdle { assertEquals(3,provider.ids.size) }

@@ -31,7 +31,8 @@ class LensRoutingTest {
     @Test fun x200ProLabelsReportReal37xRatherThanCreatingA3xCrop() {
         val state=CameraState(available=setOf(23,85),lensLabels=mapOf(23 to "主摄",85 to "长焦"),
             lensEquivalents=mapOf(23 to 23.0,85 to 85.0),visibility=CameraVisibility(mainFocal=23))
-        assertEquals("长焦 · 3.7×",state.lensLabel(85))
+        assertEquals("长焦 3.7×",state.lensLabel(85))
+        assertEquals("长焦",state.lensButtonLabel(85))
         assertEquals("主摄",state.lensLabel(23));assertFalse(69 in state.available)
     }
 }

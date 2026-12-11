@@ -44,24 +44,29 @@ class AdaptiveCameraUiTest {
         }
     }
     private fun check() {
-        compose.onNodeWithTag("exposure-dial").performScrollTo().assertIsDisplayed().assertIsEnabled()
-        val deck = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
-        val ev = compose.onNodeWithTag("exposure-dial").fetchSemanticsNode().boundsInRoot
         val finder = compose.onNodeWithTag("live-opening").fetchSemanticsNode().boundsInRoot
-        assertTrue("EV is mounted inside the existing camera assembly", deck.contains(ev.topLeft) && deck.contains(ev.bottomRight - androidx.compose.ui.geometry.Offset(.1f,.1f)))
         if (compose.activity.medium == RecordingMedium.FILM) {
+            compose.onNodeWithTag("finder-exposure").assertDoesNotExist()
+            compose.onNodeWithTag("exposure-dial").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            val deck = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
+            val ev = compose.onNodeWithTag("exposure-dial").fetchSemanticsNode().boundsInRoot
+            assertTrue(deck.contains(ev.center))
             val iso = compose.onNodeWithTag("iso-dial").fetchSemanticsNode().boundsInRoot
             val mode = compose.onNodeWithTag("advance-mode-toggle").fetchSemanticsNode().boundsInRoot
             assertFalse(iso.overlaps(ev)); assertFalse(mode.overlaps(ev))
-        } else if (compose.activity.medium == RecordingMedium.INSTANT) {
-            val shutter = compose.onNodeWithTag("instant-shutter").fetchSemanticsNode().boundsInRoot
-            val color = compose.onNodeWithTag("instant-dial").fetchSemanticsNode().boundsInRoot
-            val mode = compose.onNodeWithTag("instant-mode").fetchSemanticsNode().boundsInRoot
-            assertFalse(shutter.overlaps(ev)); assertFalse(color.overlaps(ev))
-            // The original mode target remains wholly within the transparent center.
-            assertTrue((mode.center - ev.center).getDistance() < ev.width * .31f)
+            assertFalse(finder.overlaps(ev))
+        } else {
+            compose.onNodeWithTag("exposure-dial").assertDoesNotExist()
+            val edge = compose.onNodeWithTag("finder-exposure").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertEquals(finder.right, edge.right, 1f)
+            assertTrue(edge.left > finder.center.x)
+            if (compose.activity.medium == RecordingMedium.INSTANT) {
+                val shutter = compose.onNodeWithTag("instant-shutter").fetchSemanticsNode().boundsInRoot
+                val color = compose.onNodeWithTag("instant-dial").fetchSemanticsNode().boundsInRoot
+                val mode = compose.onNodeWithTag("instant-mode").fetchSemanticsNode().boundsInRoot
+                assertFalse(shutter.overlaps(mode)); assertFalse(color.overlaps(mode))
+            }
         }
-        assertFalse("Exposure control must not cover the finder", finder.overlaps(ev))
         assertTrue("Finder keeps usable space", finder.height >= 120f && finder.width >= 120f)
         val aspect = if (compose.activity.medium == RecordingMedium.INSTANT) compose.activity.instantCamera.format.imageAspect else .75f
         assertEquals(aspect, finder.width / finder.height, .01f)
@@ -106,13 +111,22 @@ class AdaptiveCameraUiTest {
         ready()
         for (medium in RecordingMedium.entries) { select(medium); check() }
     }
-    @Test fun exposureRingKeepsTheOriginalInstantButtonAndColorLogicAndNeverWindsFilm() {
+    @Test fun exposureSwipeKeepsTheOriginalInstantButtonAndColorLogicAndNeverWindsFilm() {
         ready(); select(RecordingMedium.INSTANT, instant = InstantCamera.MINI90)
         val app = compose.activity
         val look = app.instantFilm.key
-        compose.onNodeWithTag("exposure-dial").performTouchInput {
-            swipe(androidx.compose.ui.geometry.Offset(width*.50f,height*.12f),
-                androidx.compose.ui.geometry.Offset(width*.84f,height*.34f),500)
+        for (medium in listOf(RecordingMedium.SD, RecordingMedium.INSTANT)) {
+            select(medium, instant = InstantCamera.MINI90)
+            compose.runOnIdle { app.changeExposureBias(0f) }
+            compose.onNodeWithTag("finder-exposure").performTouchInput {
+                swipe(center, center.copy(y = height * .26f), 400)
+            }
+            compose.runOnIdle { assertTrue(app.exposureBias > .01f) }
+            compose.runOnIdle { app.changeExposureBias(0f) }
+            compose.onNodeWithTag("finder-exposure").performTouchInput {
+                swipe(center, center.copy(y = height * .74f), 400)
+            }
+            compose.runOnIdle { assertTrue(app.exposureBias < -.01f) }
         }
         compose.runOnIdle { assertEquals(look,app.instantFilm.key); assertTrue(kotlin.math.abs(app.exposureBias) > .01f) }
         compose.onNodeWithTag("instant-mode").performClick()

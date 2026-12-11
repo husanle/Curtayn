@@ -29,7 +29,7 @@ enum class InstantCamera(val title: String, val brand: String, val asset: String
     SX70("Polaroid SX-70", "Polaroid", "sx70", InstantFormat.POLAROID, "折叠单反 · 棕色皮纹与红色快门"),
     ONESTEP600("Polaroid OneStep 600", "Polaroid", "onestep600", InstantFormat.POLAROID, "经典盒式机身 · 600 相纸");
     val artwork get() = "duo/instant-cameras/$asset.png"
-    val controlsArtwork get() = if (this == MINI90) "duo/instant-controls/mini90-complete-mounted.png" else "duo/instant-controls/$asset.png"
+    val controlsArtwork get() = "duo/instant-controls/$asset.png"
     private val sourceControls get() = when (this) {
         MINI90 -> InstantControlLayout(ControlCircle(.19f, .64f, .36f), ControlCircle(.77f, .52f, .96f), ControlCircle(.45f, .55f, .18f))
         SQ6 -> InstantControlLayout(ControlCircle(.167f, .56f, .42f), ControlCircle(.75f, .50f, .91f), ControlCircle(.45f, .55f, .18f))

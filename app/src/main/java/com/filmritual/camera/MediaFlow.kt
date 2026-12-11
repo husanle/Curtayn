@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -88,14 +89,36 @@ internal val MainActivity.bodyFinish: BodyFinish get() = when (medium) {
 }
 
 @Composable
+private fun ShelfChoice(app: MainActivity, height: androidx.compose.ui.unit.Dp, art: String,
+    title: String, action: String, caption: String? = null, modifier: Modifier = Modifier, select: () -> Unit) {
+    val corner = RoundedCornerShape(5.dp)
+    Row(modifier.fillMaxWidth().heightIn(min = height).clip(corner).background(deck).border(1.dp, line, corner)
+        .clickable(enabled = app.libraryReady && !app.busy, role = Role.Button, onClick = select)
+        .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(minOf(126.dp, height - 20.dp), height - 16.dp), contentAlignment = Alignment.Center) {
+            AssetArt(art, app.text(title), Modifier.fillMaxSize().padding(6.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            FilmText(title, color = paper, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+            if (caption != null) FilmText(caption, color = Color(0xffddd8cc), fontSize = 12.sp,
+                lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            FilmText(action, color = brass, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 7.dp))
+        }
+    }
+}
+
+@Composable
 internal fun MediaShelf(app: MainActivity) {
     var selected by remember { mutableStateOf<RecordingMedium?>(null) }
+    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var digitalBrand by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf(false) }
+    val compactShelf = selected == null && LocalConfiguration.current.screenHeightDp < 740
     BackHandler(selected != null) { selected = null }
     CurtaynTheme(colorScheme = darkColorScheme(primary = brass, background = ink, surface = deck, onSurface = paper, onBackground = paper, onSurfaceVariant = muted)) {
+        if (editing) PhotoAlbum(null, { editing = false }, app::photosDeleted, app, pickOnOpen = true)
         Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = if (compactShelf) 8.dp else 18.dp, bottom = if (compactShelf) 10.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilmText("CURTAYN DUO", color = paper, fontFamily = mono, letterSpacing = 2.sp,
                     modifier = Modifier.weight(1f), fontSize = 14.sp)
                 Control("中文 / EN", { app.chooseLanguage(if (app.uiLanguage == UiLanguage.ZH) LanguageChoice.ENGLISH else LanguageChoice.CHINESE) })
@@ -103,31 +126,31 @@ internal fun MediaShelf(app: MainActivity) {
                 Control("关于", { info = true })
             }
             if (selected == null) {
-                FilmText("选择记录介质", color = paper, fontSize = 29.sp, fontWeight = FontWeight.SemiBold)
-                FilmText("今天，用什么记录？", color = muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
-                LazyColumn(Modifier.weight(1f).testTag("media-entry-list"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(RecordingMedium.entries) { medium ->
-                        val art = when (medium) {
-                            RecordingMedium.FILM -> "films/ektar-100.jpg"
-                            RecordingMedium.INSTANT -> "films/photos/fuji-fp-instant.webp"
-                            RecordingMedium.SD -> "duo/sd-cf-stack.png"
-                        }
-                        Row(Modifier.fillMaxWidth().heightIn(min = 157.dp).clip(RoundedCornerShape(5.dp))
-                            .background(deck).border(1.dp, line, RoundedCornerShape(5.dp))
-                            .clickable(enabled = app.libraryReady, role = Role.Button) { selected = medium }
-                            .padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(126.dp, 133.dp), contentAlignment = Alignment.Center) {
-                                AssetArt(art, app.text(medium.title), Modifier.fillMaxSize().padding(6.dp))
+                FilmText("选择记录介质", color = paper, fontSize = if (compactShelf) 24.sp else 29.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = if (compactShelf) 12.dp else 0.dp))
+                if (!compactShelf) FilmText("今天，用什么记录？", color = muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val gap = if (compactShelf) 8.dp else 12.dp
+                    val cardHeight = ((maxHeight - gap * 3 - 3.dp) / 4).coerceIn(82.dp, 157.dp)
+                    LazyColumn(Modifier.fillMaxSize().testTag("media-entry-list"),
+                        verticalArrangement = Arrangement.spacedBy(gap), contentPadding = PaddingValues(bottom = 16.dp)) {
+                        RecordingMedium.entries.forEach { medium ->
+                            item(key = medium.name) {
+                                val art = when (medium) {
+                                    RecordingMedium.FILM -> "films/ektar-100.jpg"
+                                    RecordingMedium.INSTANT -> "films/photos/fuji-fp-instant.webp"
+                                    RecordingMedium.SD -> "duo/sd-cf-stack.png"
+                                }
+                                ShelfChoice(app, cardHeight, art, medium.title, "选择相机  →",
+                                    caption = medium.caption.takeIf { medium == RecordingMedium.FILM && cardHeight >= 108.dp }) { selected = medium }
                             }
-                            Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                                FilmText(medium.title, color = paper, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                                if (medium == RecordingMedium.FILM) FilmText(medium.caption, color = muted, fontSize = 12.sp, lineHeight = 18.sp,
-                                    modifier = Modifier.padding(top = 7.dp))
-                                FilmText("选择相机  →", color = brass, fontSize = 11.sp, modifier = Modifier.padding(top = 13.dp))
+                            if (medium == RecordingMedium.INSTANT) item(key = "darkroom") {
+                                ShelfChoice(app, cardHeight, "duo/filter-glass.png", "影像暗房", "从相册选择 1–12 张照片",
+                                    modifier = Modifier.testTag("home-apply-lut")) { editing = true }
                             }
                         }
+                        item { QuickSetupSlots(app) }
                     }
-                    item { QuickSetupSlots(app) }
                 }
             } else {
                 val medium = selected!!
@@ -222,19 +245,9 @@ internal fun DirectShootingDeck(app: MainActivity) {
 private fun HardwarePlate(app: MainActivity, dial: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val zoom by animateFloatAsState(if (pressed) .987f else 1f, label = "shutter press")
-    val instant = app.medium == RecordingMedium.INSTANT
-    val light = instant || app.digitalCamera == DigitalCamera.X100VI
-    val textColor = if (light) ink else paper
-    val asset = if (instant) "duo/instant-plate.png" else "duo/${app.digitalCamera.plate}"
+    val asset = "duo/${app.digitalCamera.plate}"
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
         AssetArt(asset, null, Modifier.matchParentSize(), ContentScale.FillBounds)
-        // The SD route has no simulated ISO control. Keep the existing body artwork;
-        // LUT selection and strength remain in the colour-mode panel.
-        val exposureMount = app.digitalCamera.exposureMount
-        val exposureSize = maxHeight * exposureMount.diameter
-        MountedExposureDial(app, Modifier.offset(maxWidth * exposureMount.x - exposureSize / 2,
-            maxHeight * exposureMount.y - exposureSize / 2).size(exposureSize), embeddedArtwork = app.digitalCamera in setOf(DigitalCamera.X100VI, DigitalCamera.M9))
-
         Box(Modifier.align(Alignment.CenterStart).width(maxWidth * .32f).fillMaxHeight()
             .semantics { contentDescription = app.text("风格设置") }
             .clickable(enabled = !app.busy, role = Role.Button, onClick = dial))

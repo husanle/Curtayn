@@ -182,6 +182,11 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                     if (app.medium == RecordingMedium.SD) DigitalFinderOverlay(app.digitalCamera, focus, spot, touchOverlay)
                     else if (instant) InstantFinderOverlay(focus, spot, touchOverlay)
                     else FinderOverlay(app.finder, app.camera.exposure, focus, spot, touchOverlay)
+                    FinderExposure(app) { point ->
+                        focus = point
+                        focusCount++
+                        app.focus(point.x, point.y)
+                    }
                     if (app.horizonEnabled) HorizonOverlay(app.horizon, Modifier.matchParentSize())
                     Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { HorizonToggle(app) }
                     Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
@@ -318,7 +323,8 @@ internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> U
                 .background(if (selected) brass else ink).border(1.dp, if (selected) brass else line, RoundedCornerShape(5.dp))
                 .semantics { contentDescription = text(camera.lensLabel(focal)) }
                 .clickable(enabled = enabled, role = Role.Button) { onSelect(focal) }, contentAlignment = Alignment.Center) {
-                FilmText(text(camera.lensLabel(focal)), color = if (selected) ink else paper, fontSize = 10.sp, maxLines = 1)
+                val name = text(camera.lensButtonLabel(focal))
+                FilmText(name, color = if (selected) ink else paper, fontSize = if (name.length > 7) 8.sp else 10.sp, maxLines = 1)
             }
         }
     }
@@ -555,7 +561,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         }
                         FilmGrainSettings(app)
                         Toggle("35mm 胶片齿孔", app.filmEdges, app::toggleFilmEdges)
-                        FilmText("随胶卷印上片名、已核对的型号代码、冲洗标记和帧号。即显片保留原画幅。",
+                        FilmText("边码按胶卷型号匹配，未识别时使用 KODAK PORTRA 400。",
                             color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
                         ImprintSettings(app)
                         HorizontalDivider(color = line)
@@ -610,7 +616,7 @@ private fun Badge(label: String, color: Color = paper) {
 internal fun Control(label: String, click: () -> Unit, selected: Boolean = false, enabled: Boolean = true) {
     val style = RoundedCornerShape(6.dp)
     val inSettings = LocalSettings.current
-    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (!selected) deck else if (inSettings) Color(0xff544127) else brass).border(1.dp, if (selected) brass else line, style)
+    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (!selected) deck else if (inSettings) Color(0xff493818) else brass).border(1.dp, if (selected) brass else line, style)
         .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         Engraving(label, if (selected && !inSettings) ink else if (enabled) paper else muted, if (inSettings) 13 else 11)
     }

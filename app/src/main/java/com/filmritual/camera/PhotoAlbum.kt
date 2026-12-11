@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +72,7 @@ internal fun readOwnAlbum(context: Context): List<AlbumPhoto> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) -> Unit = {}, app: MainActivity? = null) {
+internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) -> Unit = {}, app: MainActivity? = null, pickOnOpen: Boolean = false) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf<List<AlbumPhoto>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -85,11 +86,29 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
     var consentUris by remember { mutableStateOf(emptyList<Uri>()) }
     val scope = rememberCoroutineScope()
     var sources by remember { mutableStateOf(emptyList<Uri>()) }
+    var opening by rememberSaveable { mutableStateOf(pickOnOpen) }
+    var requestedPicker by rememberSaveable { mutableStateOf(false) }
+    var returnHome by rememberSaveable { mutableStateOf(pickOnOpen) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_IMPORT)) { uris ->
         val requested = uris.distinct()
+        if (opening && requested.isEmpty()) close()
+        opening = false
         // ACTION_OPEN_DOCUMENT fallback does not enforce the platform pick limit.
         if (requested.size > MAX_IMPORT) notice = "一次最多选择 12 张，请重新选择"
         else if (requested.isNotEmpty()) { sources = requested; notice = null }
+    }
+    fun pickPhotos() {
+        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            .onFailure { opening = false; notice = "无法打开选图器" }
+    }
+    if (opening) {
+        LaunchedEffect(Unit) {
+            if (!requestedPicker) {
+                requestedPicker = true
+                pickPhotos()
+            }
+        }
+        return
     }
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) onDeleted(consentUris.toSet())
@@ -105,7 +124,8 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
         if (selected !in remaining) selected = photos.orEmpty().firstOrNull { it.uri.lastPathSegment == selected?.lastPathSegment }?.uri
     }
     if (app != null && sources.isNotEmpty()) {
-        ImportPhotosDialog(app, sources, { sources = emptyList() }) { result, film ->
+        ImportPhotosDialog(app, sources, { if (returnHome) close() else sources = emptyList() }) { result, film ->
+            returnHome = false
             val total = sources.size
             sources = emptyList()
             selecting = false
@@ -131,10 +151,7 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
                 Control("相册", { selected = null })
                 Spacer(Modifier.weight(1f))
                 if (app != null && !selecting) {
-                    Control("导入照片", {
-                        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                            .onFailure { notice = "无法打开选图器" }
-                    }, selected = true, enabled = !deleting && !app.busy)
+                    Control("导入照片", ::pickPhotos, selected = true, enabled = !deleting && !app.busy)
                     Spacer(Modifier.width(6.dp))
                 }
                 if (selected == null) Control(if (selecting) "取消选择" else "选择", {
@@ -154,7 +171,7 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
             if (current != null) {
                 AlbumImage(current, true, Modifier.weight(1f).fillMaxWidth())
                 if (app != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Control("套用 LUT", { sources = listOf(current) }, enabled = !deleting)
+                    Control("影像暗房", { sources = listOf(current) }, enabled = !deleting)
                 }
                 val index = photos?.indexOfFirst { it.uri == current } ?: -1
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -184,7 +201,7 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
                 }
             }
             if (selecting && selected == null && app != null) {
-                Control("套用 LUT", {
+                Control("影像暗房", {
                     if (checked.size > MAX_IMPORT) notice = "一次最多选择 12 张，请重新选择"
                     else sources = checked.toList()
                 }, enabled = !deleting && checked.isNotEmpty())

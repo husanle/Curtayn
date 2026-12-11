@@ -8,9 +8,9 @@ enum class RecordingMedium(val title: String, val caption: String) {
 
 enum class DigitalCamera(val title: String, val brand: String, val plate: String, val description: String, val shortTitle: String) {
     GR3("RICOH GR III", "RICOH", "gr-plate.png", "轻巧街拍 · 黑色树脂与短行程快门", "GR III"),
-    M9("Leica M9", "Leica", "m9-exposure-plate.png", "数码旁轴 · 黑漆、金属快门与简洁亮框", "M9"),
+    M9("Leica M9", "Leica", "m9-plate.png", "数码旁轴 · 黑漆、金属快门与简洁亮框", "M9"),
     EOS5D2("Canon EOS 5D Mark II", "Canon", "canon-plate.png", "经典单反 · 状态窗与握柄快门", "EOS 5D II"),
-    X100VI("FUJIFILM X100VI", "Fujifilm", "fuji-exposure-plate.png", "银色机顶 · 滚花拨盘与同轴快门", "X100VI"),
+    X100VI("FUJIFILM X100VI", "Fujifilm", "fuji-plate.png", "银色机顶 · 滚花拨盘与同轴快门", "X100VI"),
     GR2("RICOH GR II", "RICOH", "gr2-plate.png", "经典 GR · 正片、高对比黑白与作者版本", "GR II"),
     GR4("RICOH GR IV", "RICOH", "gr4-plate.png", "新一代 GR · 黄调与绿调电影风格", "GR IV"),
     GRD("RICOH GR Digital", "RICOH", "grd-plate.png", "早期 GR Digital 系列 · LUT 未注明具体代际", "GR DIGITAL"),

@@ -59,9 +59,7 @@ internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
                 contentDescription = model.title + " · " + app.text("相机控制区")
             }) {
                 drawIntoCanvas {
-                    renderer.draw(it.nativeCanvas, size.width, size.height, layout, shownAngle, depression,
-                        if (model == InstantCamera.MINI90) model.exposureMount to
-                            (app.exposureBias * app.exposureDesign.degreesPerEv * app.exposureDesign.direction) else null)
+                    renderer.draw(it.nativeCanvas, size.width, size.height, layout, shownAngle, depression)
                     drawSelectorScale(it.nativeCanvas, size.width * layout.dial.x, size.height * layout.dial.y,
                         size.height * layout.dial.diameter * .34f, shownAngle, null)
                 }
@@ -116,12 +114,6 @@ internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
                 }
             }
         })
-        // A concentric outer ring uses free leather around the original mode button.
-        // Its center is transparent. The unchanged mode button is composed above it.
-        val exposureMount = model.exposureMount
-        val exposureSize = maxHeight * exposureMount.diameter
-        MountedExposureDial(app, Modifier.offset(maxWidth * exposureMount.x - exposureSize / 2,
-            maxHeight * exposureMount.y - exposureSize / 2).size(exposureSize), innerFraction = .31f, embeddedArtwork = model == InstantCamera.MINI90)
         Box(target(layout.mode).testTag("instant-mode").semantics {
             contentDescription = app.text("风格设置"); role = Role.Button
             if (!available) disabled()

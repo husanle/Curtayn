@@ -10,7 +10,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
-import java.util.Locale
 import kotlin.math.roundToInt
 
 internal data class FilmStripLayout(val photoWidth: Int, val photoHeight: Int) {
@@ -37,18 +36,9 @@ internal data class FilmStripLayout(val photoWidth: Int, val photoHeight: Int) {
 data class FilmEdge(val film: Film, val frame: Int) {
     init { require(frame > 0) }
 
-    val stockLine: String get() = (film.brand + " " + film.label).uppercase(Locale.ROOT)
-    val codeLine: String get() {
-        val process = when {
-            film.key.startsWith("kodachrome-") -> "K-14"
-            film.key == "kodacolor-x" -> "C-22"
-            film.type == "彩色反转片" -> "E-6"
-            film.type == "彩色负片" -> "C-41"
-            film.monochrome -> "B&W"
-            else -> null
-        }
-        return listOfNotNull("135", film.productCode, process).joinToString("  /  ")
-    }
+    internal val stock = film.rebate() ?: defaultRebate
+    val stockLine get() = stock.name
+    val codeLine get() = stock.code
     val frameLine: String get() = frame.toString().padStart(2, '0')
 }
 
@@ -66,9 +56,9 @@ private val baseTexture by lazy {
 }
 
 internal fun Canvas.drawFilmStrip(layout: FilmStripLayout, edge: FilmEdge) {
-    val mono = edge.film.monochrome
-    val slide = edge.film.type.contains("反转") || edge.film.key.startsWith("kodachrome")
-    val fuji = edge.film.brand.contains("fuji", ignoreCase = true)
+    val mono = edge.stock.kind == "黑白"
+    val slide = edge.stock.kind == "反转片"
+    val fuji = edge.stock.brand == "Fujifilm"
     val base = when {
         mono -> 0xff1a1a1a
         slide -> 0xff101011
@@ -99,7 +89,6 @@ internal fun Canvas.drawFilmStrip(layout: FilmStripLayout, edge: FilmEdge) {
     drawColor(base)
     val grain = BitmapShader(baseTexture, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
     val x0 = layout.holeCenter(0)
-    val x7 = layout.holeCenter(7)
     for (bottom in listOf(false, true)) {
         val band = save()
         if (bottom) rotate(180f, w / 2, h / 2)
@@ -142,15 +131,8 @@ internal fun Canvas.drawFilmStrip(layout: FilmStripLayout, edge: FilmEdge) {
                 lineTo(arrow - 1.35f * u, 1.48f * u)
                 close()
             }, p)
-            // Decorative stock marks only, not a machine-readable DX code.
-            val seed = edge.film.key.hashCode()
-            p.alpha = 185
-            for (i in 0..29) {
-                val x = x7 + (.95f - i * .193f) * u
-                val tall = (seed ushr i) and 1 == 1
-                drawRect(x, .38f * u, x + .112f * u, (if (tall) 1.56f else .99f) * u, p)
-            }
-            p.alpha = 255
+            p.textSize = 1.26f * u
+            drawText(edge.frameLine + "A", layout.holeCenter(7) - u, baseline, p)
             p.shader = grain
             drawRect(0f, 0f, w, r, p)
             p.shader = null

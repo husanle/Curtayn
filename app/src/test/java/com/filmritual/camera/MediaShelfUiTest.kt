@@ -26,12 +26,24 @@ import java.io.File
 class MediaShelfUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test
+    @Config(qualifiers = "zh-rCN-w360dp-h640dp-xhdpi")
+    fun compactShelfKeepsTheFourEntriesInView() {
+        compose.runOnIdle { compose.activity.chooseLanguage(LanguageChoice.CHINESE) }
+        val cards = listOf("胶片", "拍立得", "影像暗房", "SD / CF").map { title ->
+            compose.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        check(cards.zipWithNext().all { (above, below) -> above.bottom < below.top })
+    }
+
     @Test fun mediumComesBeforeCameraAndDoesNotRequestCameraPermissionOnShelf() {
         compose.runOnIdle { compose.activity.chooseLanguage(LanguageChoice.CHINESE) }
         compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
         compose.onNodeWithText("选择记录介质").assertIsDisplayed()
         compose.onNodeWithText("胶片", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("拍立得", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("home-apply-lut").assertIsDisplayed()
+        compose.onNodeWithText("影像暗房", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("SD / CF", useUnmergedTree = true).assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 15000) {
             compose.onAllNodesWithContentDescription("SD / CF", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()

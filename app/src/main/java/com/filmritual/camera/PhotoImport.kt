@@ -12,6 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import android.util.LruCache
 
 internal const val MAX_IMPORT = 12
 
@@ -55,6 +58,18 @@ internal class PhotoImport(private val context: Context, private val renderer: L
     // The GL worker alone replaces and reads this cache.
     @Volatile private var previewSource: Pair<Uri, PhotoPixels>? = null
 
+    // A contact sheet always compares the same source, at full LUT strength and without borders.
+    private val thumbnailLock = Mutex()
+    private val thumbnails = LruCache<Pair<Uri, String>, Bitmap>(32)
+
+    suspend fun thumbnail(uri: Uri, film: Film): Bitmap = thumbnailLock.withLock {
+        val key = uri to film.key
+        thumbnails.get(key) ?: render(uri, ImportStyle(FilmRender(film, film.iso, grainAmount = 0f), false),
+            0, preview = true, thumbnail = true) { output, _ ->
+            checkNotNull(BitmapFactory.decodeFile(output.file.path))
+        }.also { thumbnails.put(key, it) }
+    }
+
     suspend fun preview(uri: Uri, style: ImportStyle, index: Int): Bitmap =
         render(uri, style, index, true) { output, _ -> checkNotNull(BitmapFactory.decodeFile(output.file.path)) }
 
@@ -63,7 +78,7 @@ internal class PhotoImport(private val context: Context, private val renderer: L
             publishPhoto(context, output, exif, null, null, style.look)
         }
 
-    private suspend fun <T> render(uri: Uri, style: ImportStyle, index: Int, preview: Boolean,
+    private suspend fun <T> render(uri: Uri, style: ImportStyle, index: Int, preview: Boolean, thumbnail: Boolean = false,
         finish: (EncodedPhoto, ExifInterface?) -> T): T = withContext(Dispatchers.IO) {
         val input = File.createTempFile("photo-in-", ".img", context.cacheDir)
         try {
@@ -92,7 +107,7 @@ internal class PhotoImport(private val context: Context, private val renderer: L
                         if (preview) {
                             val pixels = cached ?: PhotoPixels.open(input, null, true)
                             previewSource = uri to pixels
-                            pixels.borrowed()
+                            if (thumbnail) pixels.thumbnail() else pixels.borrowed()
                         } else {
                             previewSource = null
                             PhotoPixels.open(input, exif, false)
@@ -107,5 +122,9 @@ internal class PhotoImport(private val context: Context, private val renderer: L
         } finally { input.delete() }
     }
 
-    override fun close() { previewSource = null; renderer.close() }
+    override fun close() {
+        thumbnails.evictAll()
+        previewSource = null
+        renderer.close()
+    }
 }
