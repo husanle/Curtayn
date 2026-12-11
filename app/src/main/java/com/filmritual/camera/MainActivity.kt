@@ -220,6 +220,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
+                    runCatching { InstantPaperRenderer.load(assets) }
+                        .onFailure { android.util.Log.w("Curtayn", "Using plain paper", it) }
                     val catalog = assets.open("films/catalog.tsv").reader().use(Film::readCatalog)
                     Triple(catalog, cubeLibrary.load().map(CustomCube::film),
                         Film.originals.map(Film::key).zip(atlas("materials/film-atlas.png")).toMap())

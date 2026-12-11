@@ -154,7 +154,7 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
             if (current != null) {
                 AlbumImage(current, true, Modifier.weight(1f).fillMaxWidth())
                 if (app != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Control("套用 LUT", { sources = listOf(current) }, enabled = !deleting)
+                    Control("影像暗房", { sources = listOf(current) }, enabled = !deleting)
                 }
                 val index = photos?.indexOfFirst { it.uri == current } ?: -1
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -184,7 +184,7 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
                 }
             }
             if (selecting && selected == null && app != null) {
-                Control("套用 LUT", {
+                Control("影像暗房", {
                     if (checked.size > MAX_IMPORT) notice = "一次最多选择 12 张，请重新选择"
                     else sources = checked.toList()
                 }, enabled = !deleting && checked.isNotEmpty())

@@ -213,15 +213,16 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         current.use(current.buffer)
         val orientation = PhotoOrientation(decoder.width, decoder.height, transform.rotation)
         val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
-        val photoLeft = strip?.photoLeft ?: 0
-        val photoTop = strip?.photoTop ?: 0
-        val outputWidth = strip?.width ?: orientation.width
-        val outputHeight = strip?.height ?: orientation.height
+        val instant = if (selected.instantFrame) InstantPrintLayout(orientation.width, orientation.height, selected.instantFormat, selected.instantRotation) else null
+        val photoLeft = strip?.photoLeft ?: instant?.photoLeft ?: 0
+        val photoTop = strip?.photoTop ?: instant?.photoTop ?: 0
+        val outputWidth = strip?.width ?: instant?.width ?: orientation.width
+        val outputHeight = strip?.height ?: instant?.height ?: orientation.height
         val photo = RectF(photoLeft.toFloat(), photoTop.toFloat(),
-            (photoLeft + orientation.width).toFloat(),
-            (photoTop + orientation.height).toFloat())
+            (photoLeft + (instant?.photoWidth ?: orientation.width)).toFloat(),
+            (photoTop + (instant?.photoHeight ?: orientation.height)).toFloat())
         val placement = transform.matrix(decoder.width, decoder.height).apply {
-            postTranslate(photoLeft.toFloat(), photoTop.toFloat())
+            postTranslate((photoLeft-(instant?.cropLeft ?: 0)).toFloat(), (photoTop-(instant?.cropTop ?: 0)).toFloat())
         }
         val inverse = android.graphics.Matrix().also { check(placement.invert(it)) }
         val maxTexture = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE,it,0) }[0]
@@ -241,6 +242,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                     val rows = minOf(bandRows,outputHeight-bandTop)
                     val canvas = Canvas(band)
                     canvas.translate(0f,-bandTop.toFloat())
+                    if (instant!=null) InstantPaperRenderer.draw(canvas,instant.frame,selected.instantFormat,selected.instantRotation,selected.printStock)
                     if (strip!=null) canvas.drawFilmStrip(strip,edge)
                     val area=RectF(0f,bandTop.toFloat(),outputWidth.toFloat(),(bandTop+rows).toFloat())
                     if (area.intersect(photo)) {
@@ -268,7 +270,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                         }
                         canvas.restoreToCount(saved)
                     }
-                    imprint?.let { canvas.drawFilmDateImprint(it,photo,orientation.rotation) }
+                    imprint?.let { canvas.drawFilmDateImprint(it,photo,if(instant!=null)selected.instantRotation else orientation.rotation) }
                     encoder.write(band,rows)
                 }
                 encoder.finish()

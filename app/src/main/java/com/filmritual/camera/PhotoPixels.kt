@@ -42,6 +42,15 @@ internal class PhotoPixels private constructor(
 
     override fun close() { regions?.recycle(); if (ownsBitmap) bitmap?.recycle() }
 
+    fun thumbnail(): PhotoPixels {
+        val source = checkNotNull(bitmap)
+        val scale = 256f / maxOf(width, height)
+        if (scale >= 1f) return borrowed()
+        val small = Bitmap.createScaledBitmap(source, (width * scale).roundToInt().coerceAtLeast(1),
+            (height * scale).roundToInt().coerceAtLeast(1), true)
+        return PhotoPixels(null, small, transform)
+    }
+
     fun borrowed() = PhotoPixels(null, checkNotNull(bitmap), transform, ownsBitmap = false)
 
     companion object {

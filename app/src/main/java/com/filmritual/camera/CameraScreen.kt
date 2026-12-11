@@ -513,7 +513,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         }
                         FilmGrainSettings(app)
                         Toggle("35mm 胶片齿孔", app.filmEdges, app::toggleFilmEdges)
-                        FilmText("开启后，拍摄的照片会印上 35mm 齿孔、片名和帧号。",
+                        FilmText("边码按胶卷型号匹配，未识别时使用 KODAK PORTRA 400。",
                             color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
                         ImprintSettings(app)
                         HorizontalDivider(color = line)
@@ -567,7 +567,7 @@ private fun Badge(label: String, color: Color = paper) {
 internal fun Control(label: String, click: () -> Unit, selected: Boolean = false, enabled: Boolean = true) {
     val style = RoundedCornerShape(6.dp)
     val inSettings = LocalSettings.current
-    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (!selected) deck else if (inSettings) Color(0xff544127) else brass).border(1.dp, if (selected) brass else line, style)
+    Box(Modifier.heightIn(min = 44.dp).clip(style).background(if (!selected) deck else if (inSettings) Color(0xff493818) else brass).border(1.dp, if (selected) brass else line, style)
         .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         Engraving(label, if (selected && !inSettings) ink else if (enabled) paper else muted, if (inSettings) 13 else 11)
     }

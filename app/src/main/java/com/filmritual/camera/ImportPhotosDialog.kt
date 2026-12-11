@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -27,6 +30,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+internal enum class ImportFrame(val title: String) {
+    NONE("无边框"), FILM("35mm 齿孔"), INSTANT("拍立得相纸")
+}
+
 @Composable
 internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: () -> Unit,
     complete: (BatchResult, Film) -> Unit) {
@@ -36,7 +43,14 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
     val choices = remember { app.importLooks() }
     var film by remember { mutableStateOf(original.film) }
     var strength by remember { mutableFloatStateOf(original.strength) }
-    var edges by remember { mutableStateOf(app.filmEdges) }
+    val pickerState = rememberSaveableStateHolder()
+    var stock by remember { mutableStateOf(original.printStock) }
+    var format by remember { mutableStateOf(original.instantFormat) }
+    var frame by remember { mutableStateOf(when {
+        original.instantFrame -> ImportFrame.INSTANT
+        app.filmEdges -> ImportFrame.FILM
+        else -> ImportFrame.NONE
+    }) }
     var index by remember { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf(false) }
     var compare by remember { mutableStateOf(false) }
@@ -45,7 +59,9 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
     val running = progress > 0
     val scope = rememberCoroutineScope()
     val style = ImportStyle(original.copy(film = film, strength = strength,
-        iso = if (film == original.film) original.iso else film.iso), edges)
+        instantFrame = frame == ImportFrame.INSTANT, printStock = stock, instantFormat = format,
+        iso = if (film == original.film) original.iso else film.iso),
+        perforated = frame == ImportFrame.FILM)
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(style, index, running) {
@@ -73,14 +89,16 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Control(if (choosing) "返回" else "取消", ::back, enabled = !running)
                 Spacer(Modifier.width(10.dp))
-                FilmText("套用 LUT", Modifier.weight(1f), color = paper, fontSize = 17.sp)
+                FilmText("影像暗房", Modifier.weight(1f), color = paper, fontSize = 17.sp)
                 FilmText("${if (running) progress else index + 1} / ${sources.size}", color = brass, fontSize = 14.sp)
             }
             if (choosing) {
-                ImportLookPicker(app, choices, film, Modifier.weight(1f)) { candidate ->
-                    film = candidate
-                    compare = false
-                    choosing = false
+                pickerState.SaveableStateProvider("looks") {
+                    ImportLookPicker(app, choices, film, Modifier.weight(1f), session, sources[index]) { candidate ->
+                        film = candidate
+                        compare = false
+                        choosing = false
+                    }
                 }
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f).background(deck), contentAlignment = Alignment.Center) {
@@ -120,7 +138,22 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
                         FilmText("${(strength * 100).roundToInt()}%", Modifier.width(54.dp), color = paper)
                         Slider(strength, { strength = it; compare = false }, Modifier.weight(1f))
                     }
-                    Toggle("35mm 胶片齿孔", edges) { edges = it; compare = false }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ImportFrame.entries.forEach { option ->
+                            Control(option.title, { frame = option; compare = false }, selected = frame == option)
+                        }
+                    }
+                    if (frame == ImportFrame.INSTANT) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            InstantFormat.entries.forEach { size ->
+                                Control(if (size == InstantFormat.POLAROID) "Polaroid" else size.title.removePrefix("instax "),
+                                    { format = size; compare = false }, selected = size == format)
+                            }
+                        }
+                        PrintStockPicker(stock) { stock = it; compare = false }
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         FilmText("仅保存 JPEG 副本，保留原图", Modifier.weight(1f), color = muted, fontSize = 12.sp)
                         Control(app.text("另存副本") + " (${sources.size})", {

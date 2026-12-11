@@ -60,7 +60,7 @@ class AlbumUiTest {
         compose.onNodeWithText("导入照片").assertIsDisplayed()
         compose.onNodeWithText("选择").performClick()
         compose.onNodeWithTag("album-photo-101").performClick();compose.onNodeWithTag("album-photo-102").performClick()
-        compose.onNodeWithText("套用 LUT").assertIsDisplayed()
+        compose.onNodeWithText("影像暗房").assertIsDisplayed()
         compose.onNodeWithText("删除所选 (2)").performClick()
         compose.onNodeWithText("取消").performClick()
         compose.runOnIdle { assertEquals(3,provider.ids.size) }

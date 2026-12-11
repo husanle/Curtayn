@@ -51,6 +51,47 @@ class PhotoImportNativeTest {
         }
     }
 
+    @Test fun thumbnailAndFourInstantFormatsUseTheCurrentPhoto() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        InstantPaperRenderer.load(context.assets)
+        val file = File.createTempFile("photo-proof-", ".png", context.cacheDir)
+        val session = PhotoImport(context, LutRenderer({ film ->
+            Cube.fromLook(FilmLook(saturation = if (film.monochrome) 0f else 1f, contrast = 1f, fade = 0f, warmth = 0f, green = 0f))
+        }, { _, _ -> }, {}))
+        val copies = mutableListOf<Uri>()
+        try {
+            val source = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+            source.eraseColor(Color.rgb(205, 132, 72))
+            file.outputStream().use { check(source.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            source.recycle()
+            val uri = Uri.fromFile(file)
+            val color = session.thumbnail(uri, Film.EKTAR)
+            val mono = session.thumbnail(uri, Film.DELTA100)
+            assertSame(color, session.thumbnail(uri, Film.EKTAR))
+            assertEquals(256, color.width)
+            assertTrue(Color.red(color.getPixel(20, 20)) - Color.blue(color.getPixel(20, 20)) > 80)
+            assertTrue(kotlin.math.abs(Color.red(mono.getPixel(20, 20)) - Color.blue(mono.getPixel(20, 20))) < 5)
+            for (format in InstantFormat.entries) {
+                val style = ImportStyle(FilmRender(Film.EKTAR, 100, instantFrame = true, instantFormat = format,
+                    printStock = PrintStock.entries[format.ordinal]), false)
+                val preview = session.preview(uri, style, 0)
+                val frame = session.save(uri, style, 0)
+                copies += frame.uri
+                val layout = InstantPrintLayout(640, 480, format)
+                assertEquals(layout.width, frame.width)
+                assertEquals(layout.height, frame.height)
+                assertEquals(frame.width, preview.width)
+                assertEquals(frame.height, preview.height)
+                assertTrue(Color.red(preview.getPixel(preview.width / 2, preview.height / 2)) > 155)
+                preview.recycle()
+            }
+        } finally {
+            session.close()
+            copies.forEach { context.contentResolver.delete(it, null, null) }
+            file.delete()
+        }
+    }
+
     @Test fun batchRoundTripAndPerforationPreview() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

@@ -1,16 +1,22 @@
 # Curtayn
 
-当前构建为 **Curtayn CUBE 0.3.10-cube.14**。声音总开关覆盖试听、快门、拨盘和过片，关闭时取消排队声音并停止正在播放的应用音效；保留元数据不完整但系统已公开的 RGB 镜头，并补充小米 13 Ultra 的光学参数匹配。[修复范围与设备限制](docs/SOUND-LENS-2026-12-05.md)。
+**[下载 CUBE.16 APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.16/Curtayn-CUBE-0.3.10-cube.16.apk)** · [更新说明与校验文件](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.16)
+
+**影像暗房**　从拍摄页选择「相册 → 导入照片」，也可以在相册里选中已有照片，点「影像暗房」。一次可处理 1～12 张，导出为 JPEG 副本，原照片保持不变。
+
+点「换滤镜」可按片种、品牌或收藏筛选，用自己的照片预览各款滤镜。选好色彩后可以单独搭配 35mm 齿孔或四种规格的拍立得相纸。未知片种的齿孔边码默认采用 KODAK PORTRA 400，仅影响边框。
+
+当前构建为 **Curtayn CUBE 0.3.10-cube.16**。声音总开关覆盖试听、快门、拨盘和过片，关闭时取消排队声音并停止正在播放的应用音效；保留元数据不完整但系统已公开的 RGB 镜头，并补充小米 13 Ultra 的光学参数匹配。[修复范围与设备限制](docs/SOUND-LENS-2026-12-05.md)。
 
 [CUBE.11 Release 与 APK 下载](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.11) · [K80 独立兼容包 T2](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-k80.2)。合入 Duo.13 同步的长焦等待超时、预览停帧恢复及镜头检测／报告功能，保留普通 CUBE 包名。Android 11 起可用；[限制与测试方法](CAMERA-COMPATIBILITY.md)。
 
 本版加入哑黑金属质感的 CURTAYN / PHOTOS 字标相册按钮、音量键快门、滤镜收藏与排序、5207／5219／原有 M72，以及四镜头展开和最高 JPEG 请求。主流品牌的软件审查与真机限制见 [更新说明](docs/UPDATE-2026-12-04.md)。
 
-当前分支 `feature/classic-cube-0.3.10` 是基于非 Duo 原版 `v0.3.9` 的 **Curtayn CUBE 0.3.10-cube.14**。保留原来的胶片取景、装卷、过片和 48 款胶卷，加入「选卷 → 导入 CUBE → 我的 CUBE」流程，支持多选文件、实时预览、强度与附加颗粒调节。
+当前分支 `feature/classic-cube-0.3.10` 是基于非 Duo 原版 `v0.3.9` 的 **Curtayn CUBE 0.3.10-cube.16**。保留原来的胶片取景、装卷、过片和 48 款胶卷，加入「选卷 → 导入 CUBE → 我的 CUBE」流程，支持多选文件、实时预览、强度与附加颗粒调节。
 
 CUBE.12 在原机身控制面板内加入有凹刻数字、三分之一档刻度和固定指针的 −3～+3 曝光补偿拨盘，按相机实际支持范围生效，与测光结果相加。放大的机械拨盘避开过片杆完整行程；声音和振动沿用应用开关。相册改为应用内查看自己的照片，顶部依次为「设置」「关于」。较短屏幕可滚动控制区，取景比例保持不变。[拨盘与机型依据](app/src/main/assets/info/EXPOSURE-CONTROLS.txt)。
 
-使用独立包名 `com.filmritual.camera.cube`，可与原版和 Duo 并存。照片保存到 `Pictures/Curtayn CUBE`。[使用与构建说明](CUBE.md)。下方下载链接仍为原版 0.3.9；本分支安装包见上方 CUBE.11 下载链接。
+使用独立包名 `com.filmritual.camera.cube`，可与原版和 Duo 并存。照片保存到 `Pictures/Curtayn CUBE`。[使用与构建说明](CUBE.md)。下方下载链接仍为原版 0.3.9；本分支安装包见页面顶部的 CUBE.16 下载链接。
 
 **[直接下载 APK · v0.3.9](https://github.com/husanle/Curtayn/releases/download/v0.3.9/Curtayn-0.3.9.apk)** · **[最新 Release](https://github.com/husanle/Curtayn/releases/latest)**
 
