@@ -1,6 +1,11 @@
 package com.filmritual.camera
 
 internal val cameraCompatibilityTranslations = mapOf(
+    "未确认目标镜头，已返回主摄" to "Lens not confirmed. Returned to main camera.",
+    "拍摄时未确认目标镜头，未保存替代照片" to "Lens changed during capture. Substitute photo was not saved.",
+    "裁切" to "Crop", "超广" to "Wide", "远摄" to "Tele",
+    "重试远摄" to "Retry telephoto", "使用裁切" to "Use crop",
+    "模拟" to "Simulated", "原生" to "Native",
     "镜头兼容检测" to "Lens compatibility", "等待相机检测" to "Waiting for camera scan",
     "当前为前置相机，请切回后摄检测" to "Front camera selected; switch to rear to test",
     "仍只检测到主摄" to "Only the main camera detected",

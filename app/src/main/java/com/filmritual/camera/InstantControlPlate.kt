@@ -60,8 +60,6 @@ internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
             }) {
                 drawIntoCanvas {
                     renderer.draw(it.nativeCanvas, size.width, size.height, layout, shownAngle, depression)
-                    drawSelectorScale(it.nativeCanvas, size.width * layout.dial.x, size.height * layout.dial.y,
-                        size.height * layout.dial.diameter * .34f, shownAngle, null)
                 }
             }
         }

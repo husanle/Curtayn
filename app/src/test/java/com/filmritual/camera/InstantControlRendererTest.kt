@@ -31,7 +31,7 @@ class InstantControlRendererTest {
             val still = render(0f)
             val original = IntArray(width * height)
             still.getPixels(original, 0, width, 0, 0, width, height)
-            val dial = model.controls.dial
+            val dial = model.controls.dialFace
             val x = width * dial.x; val y = height * dial.y
             // Surrounding metal, leather, mode button and release must remain bit-exact.
             val visibleDisc = minOf(height * dial.diameter / 2, x, width - x, y, height - y)
@@ -40,11 +40,17 @@ class InstantControlRendererTest {
                 val pixels = IntArray(width * height)
                 turned.getPixels(pixels, 0, width, 0, 0, width, height)
                 var changed = 0
+                var changedMetal = 0
                 for (i in pixels.indices) if (pixels[i] != original[i]) {
                     changed++
+                    // Catch clipped crescents even if a future crop changes the location of the rim.
+                    if (android.graphics.Color.red(original[i]) > 120 || android.graphics.Color.red(pixels[i]) > 120)
+                        changedMetal++
                     assertTrue("Panel moved: ${model.name} at $angle degrees", hypot(i % width + .5f - x, i / width + .5f - y) <= visibleDisc + 1f)
                 }
                 assertTrue("Wheel must still rotate: ${model.name}", changed > 100)
+                if (model == InstantCamera.MINI90 || model == InstantCamera.SQ6 || model == InstantCamera.WIDE300)
+                    assertEquals("Instax trim moved: ${model.name} at $angle degrees", 0, changedMetal)
                 if (angle == 48) File(folder, "${model.asset}-turned.png").outputStream().use { turned.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 turned.recycle()
             }

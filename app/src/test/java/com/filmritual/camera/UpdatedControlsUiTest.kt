@@ -23,6 +23,22 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UpdatedControlsUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    @Test fun framingAndCamerasHaveSeparateControlsEvenAtTheSameFocalNumber() {
+        var native: Int? = null
+        var framed: Int? = null
+        val state = CameraState(available = setOf(14, 24, 50), current = 24,
+            lensLabels = mapOf(14 to "超广角", 24 to "主摄", 50 to "长焦"),
+            visibility = CameraVisibility(mainFocal = 24), lensEquivalents = mapOf(14 to 14.0, 24 to 24.4, 50 to 50.0))
+        compose.setContent { MaterialTheme { LensBar(state, true, { native = it }, onFraming = { framed = it }) } }
+        compose.onNodeWithContentDescription("35 · 24.4mm 裁切").assertIsDisplayed().performClick()
+        assertEquals(35, framed)
+        assertNull(native)
+        compose.onNodeWithContentDescription("50 · 50mm").performClick()
+        assertEquals(50, framed)
+        compose.onNodeWithContentDescription("远摄 · 50mm").performClick()
+        assertEquals(50, native)
+    }
+
     @Test fun fourNativeLensesAreExpandedAndTheOpenAlbumIsAnAccessibleButton() {
         var selected: Int? = null; var opened = 0
         val state = CameraState(available = setOf(14, 24, 70, 120), current = 24,

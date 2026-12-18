@@ -37,7 +37,7 @@ internal class InstantControlRenderer(private val source: Bitmap) {
             paint.shader = texture
             canvas.drawCircle(x, y, radius, paint)
         }
-        if (angle % 360f != 0f) movingPart(layout.dial, true)
+        if (angle % 360f != 0f) movingPart(layout.dialFace, true)
         if (depression < 1f) movingPart(layout.shutter, false)
         paint.shader = null
     }

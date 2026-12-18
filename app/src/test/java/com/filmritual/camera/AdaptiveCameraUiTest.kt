@@ -40,10 +40,18 @@ class AdaptiveCameraUiTest {
             state("permitted", true)
             state("camera", CameraState(ready = true, current = 24, available = setOf(14,24,70,120),
                 lensLabels = mapOf(14 to "超广角",24 to "主摄",70 to "长焦 1",120 to "长焦 2"),
+                visibility = CameraVisibility(mainFocal = 24),
+                lensEquivalents = mapOf(14 to 13.7, 24 to 24.0, 70 to 70.0, 120 to 120.0),
                 exposureRange = ExposureDialRange(-9,9,1f/3)))
         }
     }
     private fun check() {
+        val strip = compose.onNodeWithTag("lens-row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val buttons = listOf("native-14", "native-24", "frame-35", "frame-50", "native-70", "native-120").map {
+            compose.onNodeWithTag("lens-$it").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue(buttons.zipWithNext().all { (left, right) -> left.right <= right.left })
+        assertFalse(strip.overlaps(compose.onNodeWithTag("gallery-button").fetchSemanticsNode().boundsInRoot))
         val finder = compose.onNodeWithTag("live-opening").fetchSemanticsNode().boundsInRoot
         if (compose.activity.medium == RecordingMedium.FILM) {
             compose.onNodeWithTag("finder-exposure").assertDoesNotExist()
@@ -96,10 +104,10 @@ class AdaptiveCameraUiTest {
     @Test fun everyAppModelKeepsSeparateControlsAndItsActualFraming() {
         ready()
         for (model in DigitalCamera.entries) { select(RecordingMedium.SD, model = model); check()
-            if (model in listOf(DigitalCamera.X100VI,DigitalCamera.G12,DigitalCamera.EOS5D2,DigitalCamera.GR2,DigitalCamera.M9)) screenshot("digital-${model.name}") }
+            screenshot("digital-${model.name}") }
         for (model in Shutter.entries) { select(RecordingMedium.FILM, film = model); check(); if (model == Shutter.FM2 || model == Shutter.LEICA) screenshot("film-${model.name}") }
         for (model in InstantCamera.entries) { select(RecordingMedium.INSTANT, instant = model); check()
-            if (model == InstantCamera.SX70 || model == InstantCamera.MINI90) screenshot("instant-${model.name}") }
+            screenshot("instant-${model.name}") }
     }
     @Test @Config(qualifiers = "zh-rCN-w426dp-h720dp-xhdpi")
     fun shorterPhonesKeepTheOriginalOrderAndMakeOverflowScrollable() {

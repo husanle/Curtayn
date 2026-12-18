@@ -83,9 +83,10 @@ internal fun InstantShootingDeck(app: MainActivity) {
                     }
                 }
             }
-            LensBar(app)
+            if (!app.camera.hasLensRow) LensBar(app)
             InstantLastPhoto(app)
         }
+        if (app.camera.hasLensRow) LensBar(app)
         InstantControlPlate(app) { settings = true }
         Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(enabled = !app.busy, role = Role.Button) { app.inspectFilm(app.activeFilm) }) {

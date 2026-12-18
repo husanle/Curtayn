@@ -30,16 +30,21 @@ enum class InstantCamera(val title: String, val brand: String, val asset: String
     ONESTEP600("Polaroid OneStep 600", "Polaroid", "onestep600", InstantFormat.POLAROID, "经典盒式机身 · 600 相纸");
     val artwork get() = "duo/instant-cameras/$asset.png"
     val controlsArtwork get() = "duo/instant-controls/$asset.png"
+    // The full dial accepts gestures. Only the matte face turns inside the stationary metal trim.
+    // On the mini 90 the artwork cuts off the bottom of the lens, so its real axis sits lower.
     private val sourceControls get() = when (this) {
-        MINI90 -> InstantControlLayout(ControlCircle(.19f, .64f, .36f), ControlCircle(.77f, .52f, .96f), ControlCircle(.45f, .55f, .18f))
-        SQ6 -> InstantControlLayout(ControlCircle(.167f, .56f, .42f), ControlCircle(.75f, .50f, .91f), ControlCircle(.45f, .55f, .18f))
-        WIDE300 -> InstantControlLayout(ControlCircle(.218f, .42f, .35f), ControlCircle(.76f, .50f, .92f), ControlCircle(.487f, .55f, .18f))
+        MINI90 -> InstantControlLayout(ControlCircle(.19f, .64f, .36f), ControlCircle(.77f, .52f, .96f), ControlCircle(.45f, .55f, .18f),
+            dialFace = ControlCircle(.785f, .705f, .56f))
+        SQ6 -> InstantControlLayout(ControlCircle(.167f, .56f, .42f), ControlCircle(.75f, .50f, .91f), ControlCircle(.45f, .55f, .18f),
+            dialFace = ControlCircle(.75f, .51f, .47f))
+        WIDE300 -> InstantControlLayout(ControlCircle(.218f, .42f, .35f), ControlCircle(.76f, .50f, .92f), ControlCircle(.487f, .55f, .18f),
+            dialFace = ControlCircle(.766f, .49f, .60f))
         SX70 -> InstantControlLayout(ControlCircle(.167f, .55f, .43f), ControlCircle(.80f, .53f, .61f), ControlCircle(.478f, .50f, .23f))
         ONESTEP600 -> InstantControlLayout(ControlCircle(.165f, .52f, .40f), ControlCircle(.80f, .47f, .60f), ControlCircle(.50f, .53f, .18f))
     }
     internal val controls get() = sourceControls.let { source ->
-        source.copy(shutter = source.shutter.copy(x = 1f - source.shutter.x),
-            dial = source.dial.copy(x = 1f - source.dial.x), mode = source.mode.copy(x = 1f - source.mode.x))
+        fun ControlCircle.mirror() = copy(x = 1f - x)
+        InstantControlLayout(source.shutter.mirror(), source.dial.mirror(), source.mode.mirror(), source.dialFace.mirror())
     }
     val defaultLook get() = when (this) {
         MINI90, SQ6, WIDE300 -> "duo-instax-local"
@@ -49,4 +54,7 @@ enum class InstantCamera(val title: String, val brand: String, val asset: String
 }
 
 internal data class ControlCircle(val x: Float, val y: Float, val diameter: Float)
-internal data class InstantControlLayout(val shutter: ControlCircle, val dial: ControlCircle, val mode: ControlCircle)
+internal data class InstantControlLayout(
+    val shutter: ControlCircle, val dial: ControlCircle, val mode: ControlCircle,
+    val dialFace: ControlCircle = dial
+)

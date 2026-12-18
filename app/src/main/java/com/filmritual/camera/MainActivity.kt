@@ -170,6 +170,17 @@ class MainActivity : ComponentActivity() {
         private set
     var digitalGrain by mutableStateOf(0f)
         private set
+    internal var frameSeed by mutableStateOf(LabFinish.freshSeed())
+        private set
+    internal var lab by mutableStateOf(LabFinish())
+        private set
+
+    internal fun changeLab(value: LabFinish) {
+        lab = value
+        preferences.edit().putString("labFinish", value.encode()).apply()
+        previewFilm()
+    }
+
     var filmGrainAmount by mutableStateOf(1f)
         private set
     private var directBusy by mutableStateOf(false)
@@ -279,7 +290,7 @@ class MainActivity : ComponentActivity() {
         imprintOffsetY = normalizedImprintOffset(preferences.getFloat("imprintOffsetY", DEFAULT_IMPRINT_OFFSET))
         languageChoice = enumOr(preferences.getString("language", null), LanguageChoice.AUTO)
         languageCountry = preferences.getString("languageCountry", null)
-        compatibleZoom = preferences.getBoolean("compatibleZoom", android.os.Build.MANUFACTURER.equals("Xiaomi", true))
+        compatibleZoom = preferences.getBoolean("compatibleZoom", false)
         haptics = preferences.getBoolean("haptics", true)
         hapticStrength = preferences.getFloat("hapticStrength", .84f).coerceIn(.35f, 1f)
         filmEdges = preferences.getBoolean("filmEdges", false)
@@ -288,7 +299,9 @@ class MainActivity : ComponentActivity() {
         motionEnabled = preferences.getBoolean("motion", true)
         digitalCamera = enumOr(preferences.getString("digitalCamera", null), DigitalCamera.GR3)
         digitalStrength = preferences.getFloat("digitalStrength", 1f).coerceIn(0f, 1f)
+        instantGrain = preferences.getFloat("instantGrain", .45f).coerceIn(0f,2f)
         digitalGrain = preferences.getFloat("digitalGrain", 0f).coerceIn(0f, 1f)
+        lab = LabFinish.decode(preferences.getString("labFinish", null))
         filmGrainAmount = preferences.getFloat("filmGrainAmount",1f).takeIf(Float::isFinite)?.coerceIn(0f,2f) ?: 1f
         directFrames = preferences.getInt("digitalFrames", 0)
         instantFrames = preferences.getInt("instantFrames", 0)
@@ -383,10 +396,18 @@ class MainActivity : ComponentActivity() {
 
     fun chooseLens(equivalent: Int) {
         if (busy) return
-        if (camera.ready && camera.current == equivalent) return
+        if (camera.ready && camera.current == equivalent && camera.framingMm == null) return
         meteringSpot = null
         notice = null
         pipeline?.switchTo(equivalent)
+        pipeline?.setMetering(meteringMode, null)
+    }
+
+    fun chooseFraming(mm: Int) {
+        if (busy || camera.frontCamera) return
+        meteringSpot = null
+        notice = null
+        pipeline?.chooseFraming(mm)
         pipeline?.setMetering(meteringMode, null)
     }
 
@@ -575,14 +596,30 @@ class MainActivity : ComponentActivity() {
         picker = film
         previewFilm()
     }
+    private var instantGrain by mutableStateOf(.45f)
+    internal val labGrainLimit get() = if (medium == RecordingMedium.SD) 1f else 2f
+    internal fun adjustLabGrain(value: Float) {
+        if (busy) return
+        when (medium) {
+            RecordingMedium.FILM -> changeFilmGrainAmount(value)
+            RecordingMedium.SD -> changeDigitalGrain(value)
+            RecordingMedium.INSTANT -> {
+                instantGrain = value.coerceIn(0f,2f)
+                preferences.edit().putFloat("instantGrain",instantGrain).apply()
+                previewFilm()
+            }
+        }
+    }
+
     internal fun currentRender(): FilmRender {
         val selected = picker ?: activeFilm
-        return when (medium) {
+        val look = when (medium) {
             RecordingMedium.FILM -> FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,grainAmount=filmGrainAmount)
-            RecordingMedium.INSTANT -> FilmRender(selected, selected.iso, grainAmount = .45f, instantFrame = true,
+            RecordingMedium.INSTANT -> FilmRender(selected, selected.iso, grainAmount = instantGrain, instantFrame = true,
                 instantFormat = instantCamera.format, instantRotation = camera.deviceRotation * 90, printStock = printStock)
             RecordingMedium.SD -> FilmRender(selected, 100, digitalStrength, digitalGrain)
         }
+        return look.copy(finish = lab, grainSeed = frameSeed)
     }
     internal fun importRenderer() = LutRenderer(library::cube, { _, _ -> }, {})
     internal fun importLooks(): List<Film> {
@@ -704,11 +741,13 @@ class MainActivity : ComponentActivity() {
             result.onSuccess {
                 lookArrangement.used(render.film.key)
                 saved = it
+                frameSeed = LabFinish.freshSeed()
+                previewFilm()
                 if (captureMedium == RecordingMedium.INSTANT) instantSaved = it
                 notice = "${it.width} × ${it.height}"
             }.onFailure { error -> notice = when(error) {
                 is MaximumResolutionException -> "该镜头未返回最高分辨率，请重试"
-                is HighResolutionCaptureException -> error.message
+                is HighResolutionCaptureException, is LensMismatch -> error.message
                 else -> "保存失败，可重拍"
             } }
         }) ?: false
@@ -733,7 +772,7 @@ class MainActivity : ComponentActivity() {
         if (!libraryReady || busy) return
         quickSetups.save(index, QuickSetup(name, medium, when (medium) {
             RecordingMedium.FILM -> shutter.name; RecordingMedium.INSTANT -> instantCamera.name; RecordingMedium.SD -> digitalCamera.name
-        }, activeFilm.key, mapOf("iso" to filmIso.toString(), "strength" to digitalStrength.toString(), "grain" to digitalGrain.toString(), "filmGrain" to filmGrainAmount.toString(),
+        }, activeFilm.key, mapOf("iso" to filmIso.toString(), "strength" to digitalStrength.toString(), "grain" to digitalGrain.toString(), "instantGrain" to instantGrain.toString(), "filmGrain" to filmGrainAmount.toString(), "lab" to lab.encode(),
             "shutter" to shutter.name, "dial" to dial.name, "finder" to finder.name, "advance" to advance.name,
             "brandLocked" to brandLocked.toString(), "metering" to meteringMode.name, "imprint" to imprintStyle.name,
             "imprintTime" to imprintTime.toString(), "imprintBrightness" to imprintBrightness.toString(),
@@ -771,7 +810,9 @@ class MainActivity : ComponentActivity() {
         if (medium == RecordingMedium.INSTANT) choosePrintStock(enumOr(fields["printStock"], printStock))
         filmIso = number("iso", chosen.iso.toFloat()).toInt().coerceIn(25, 3200)
         digitalStrength = number("strength", digitalStrength).coerceIn(0f, 1f)
+        instantGrain = number("instantGrain", .45f).coerceIn(0f,2f)
         digitalGrain = number("grain", digitalGrain).coerceIn(0f, 1f)
+        lab = LabFinish.decode(fields["lab"])
         filmGrainAmount = number("filmGrain",filmGrainAmount).coerceIn(0f,2f)
         meteringMode = enumOr(fields["metering"], meteringMode)
         imprintStyle = enumOr(fields["imprint"], imprintStyle)
@@ -790,7 +831,9 @@ class MainActivity : ComponentActivity() {
         if (pipeline?.setFrontCamera(front) == true) frontCamera = front
         preferences.edit().putString("shutter", shutter.name).putString("dial", dial.name).putBoolean("brandLocked", brandLocked)
             .putString("finder", finder.name).putString("advance", advance.name).putBoolean("autoAdvance", autoAdvance)
+            .putFloat("instantGrain", instantGrain)
             .putFloat("digitalStrength", digitalStrength).putFloat("digitalGrain", digitalGrain)
+            .putString("labFinish", lab.encode())
             .putFloat("filmGrainAmount",filmGrainAmount)
             .putString("digitalLook-${digitalCamera.name}", digitalFilm?.key).putString("instantFilm", instantFilm.key)
             .putString("instantLook-${instantCamera.name}", instantFilm.key).putInt("instantFrames", instantFrames)

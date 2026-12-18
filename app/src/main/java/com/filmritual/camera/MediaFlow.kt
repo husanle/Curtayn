@@ -26,8 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -228,9 +226,10 @@ internal fun DirectShootingDeck(app: MainActivity) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 (app.notice ?: if (app.busy) "正在保存…" else null)?.let { FilmText(it, color = muted, fontSize = 10.sp) }
             }
-            LensBar(app)
+            if (!app.camera.hasLensRow) LensBar(app)
             GalleryButton(app::openLast, enabled = !app.busy)
         }
+        if (app.camera.hasLensRow) LensBar(app)
         HardwarePlate(app) { settings = true }
         Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             FilmText(if (instant) "即显" else "SD", color = brass, fontFamily = mono, fontSize = 10.sp)
@@ -389,6 +388,7 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                 FilmText("相纸质感", color = paper, modifier = Modifier.padding(vertical = 10.dp))
                 PrintStockPicker(app.printStock, app::choosePrintStock)
             }
+            DevelopControls(app)
             ImprintSettings(app)
             LanguageSettings(app)
             Toggle("声音总开关", app.audio, app::toggleAudio)

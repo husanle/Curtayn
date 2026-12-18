@@ -1,12 +1,24 @@
 # Curtayn Duo
 
-**[下载 Duo.23 APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.23/Curtayn-Duo-0.4.0-duo.23.apk)** · [更新说明与校验文件](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.23)
+**[下载 Duo.25 安卓安装包](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-0.4.0-duo.25.apk)**　·　[下载 29 秒竖屏演示视频](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-25.mp4)　·　[SHA-256 校验文件](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-0.4.0-duo.25.apk.sha256)
+
+## 出门拍照，你会带一卷胶片、一盒相纸，还是一张存储卡？
+
+打开 Curtayn Duo，先选今天想用的记录介质。三种选择，连按下快门前的动作都不一样。
+
+- **胶片｜拨一下，再拍一张。** 选一台 Nikon FM2 风格的机身，挑好胶卷，转动带刻度的曝光补偿盘。切到 M，亲手拨动过片杆，再按快门。想专心抓拍就切到 A，让相机自动过片。成片可以留下齿孔、英文片边码和微微晕开的点阵日期。
+- **拍立得｜先挑一盒相纸。** 试试 instax mini 90 的银色快门，或是 Polaroid SX-70 的棕色皮纹和红色快门。取景时专心构图，成片再显出纸边。mini、方形、宽幅与 Polaroid 各有自己的画幅，纸面也能从暖象牙换成哑光黑。
+- **数码｜从 SD／CF 叠卡进入。** 换上理光 GR III 或徕卡 M9 风格的机身，试试不同的取景框和快门。可以沿用机身搭配的色彩，也能自由选用自己的 CUBE LUT。拍立得和数码模式都能在取景器右侧上下滑动调整曝光。
+
+**Duo.25 · 随机冲洗**　可以逐张生成漏光、水痕、划痕等八种冲洗缺陷，也能锁定一组纹理。颗粒强度和粗细可分别调整。部分后置镜头新增 35 mm 和 50 mm 模拟视角，裁切时会标明来源焦距。[查看完整更新说明](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.25)
+
+演示视频采用安卓模拟器实录，机身操作来自 Duo.24，暗房演示来自 Duo.25。街拍测试图由 AI 生成。
 
 **影像暗房**　从首页「拍立得」下方点三片彩色滤镜，或在拍摄页选择「相册 → 导入照片」。一次可处理 1～12 张，导出为 JPEG 副本，原照片保持不变。
 
 点「换滤镜」可按片种、品牌或收藏筛选，用自己的照片预览各款滤镜。选好色彩后可以单独搭配 35mm 齿孔或四种规格的拍立得相纸。未知片种的齿孔边码默认采用 KODAK PORTRA 400，仅影响边框。
 
-此分支基于 Curtayn `v0.3.9`，当前构建为 `0.4.0-duo.23`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
+此分支基于 Curtayn `v0.3.9`，当前构建为 `0.4.0-duo.25`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
 
 从 Duo.21 起支持从拍摄页打开「相册 → 导入照片」，一次选 1 至 12 张，沿用当前 LUT，也可以换滤镜、调强度和比较原图。相册内已有的照片可以直接点「影像暗房」。拍立得的「设置 → 相纸质感」可选珠光白、哑光黑、暖象牙或银石灰。另见[导入、相纸和齿孔说明](docs/DUO21-PHOTO-IMPORT.md)。
 
@@ -16,7 +28,7 @@ Duo.20 增加相册单张／批量删除、集中搜索与批量管理导入 LUT
 
 [分支使用说明、素材与构建](DUO.md)。[Duo.19 Release 与 APK 下载](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.19)。本版增加哑黑金属质感的 CURTAYN / PHOTOS 字标相册按钮、音量键快门、滤镜收藏与排序、四组常用配置，以及 5207／5219／原有 M72。四镜头以内全部展开，预览重试保留最高 JPEG 请求。主流品牌的软件审查与真机限制见 [更新说明](docs/UPDATE-2026-12-04.md)。
 
-Duo.16 配置布局更新：拍摄页顶部直接保存，首页「配置」卡片复用现有相机、胶卷、相纸及 SD／CF 素材；详见 [配置说明](docs/CONFIGURATIONS.md)。上方 Release 链接提供 Duo.19 的 APK。
+Duo.16 配置布局更新：拍摄页顶部直接保存，首页「配置」卡片复用现有相机、胶卷、相纸及 SD／CF 素材；详见 [配置说明](docs/CONFIGURATIONS.md)。
 
 
 Duo.17 增加真实相机曝光补偿拨盘：数字 −3～+3、按硬件能力卡点、声音与震感，与原有测光叠加，支持保存到配置。曝光盘嵌入原机身控制面板，Mini 90 重绘完整部件，在机身中部预留同轴曝光环，原色彩拨盘和快门操作保留。按具体机型区分机顶盘、后拨轮、明暗轮和新增辅助盘；[原厂资料与适配说明](app/src/main/assets/info/EXPOSURE-CONTROLS.txt)。保留原来的拍摄页排列、相机素材和拍立得色彩操作；放大机械机身曝光盘并按拨杆全行程留出空间；小屏处理边距及滚动溢出。相册改为 App 内浏览自己的照片，避免系统“打开方式”选择器。SD／拍立得去掉默认提示小字，忙碌和错误提示仍显示。Duo.19 统一了声音总开关，并改善缺失视角元数据的副摄枚举；详见 [声音与镜头更新](docs/SOUND-LENS-2026-12-05.md)。

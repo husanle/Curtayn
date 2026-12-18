@@ -192,7 +192,7 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                     Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Badge(when (app.medium) { RecordingMedium.FILM -> app.finder.style; RecordingMedium.INSTANT -> app.instantCamera.format.title; RecordingMedium.SD -> app.digitalCamera.title })
-                        Badge(app.text(app.camera.lensLabel()))
+                        Badge(app.camera.finderLensText(app::text))
                     }
                     if (app.camera.canSwitchCamera) Box(Modifier.align(Alignment.TopEnd).padding(top = 35.dp, end = 8.dp)) {
                         CameraFacingToggle(app)
@@ -294,37 +294,94 @@ private fun FinderOverlay(finder: Finder, exposure: Exposure, focus: Offset?, sp
     }
 }
 
-@Composable
-internal fun LensBar(app: MainActivity) = LensBar(app.camera, !app.busy, app::chooseLens, app::text)
+// A distinct row keeps the film picker, gallery and the fourth physical lens usable on narrow screens.
+internal val CameraState.hasLensRow get() = available.size > 3 || framingOptions().isNotEmpty()
 
 @Composable
-internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> Unit, text: (String) -> String = { it }) {
-    val focalLengths = camera.available.sortedBy { camera.lensEquivalents[it] ?: it.toDouble() }
-    if (focalLengths.size > 4) {
-        var choosing by remember { mutableStateOf(false) }
-        Box {
-            Control(text(camera.lensLabel()) + " ▾",
-                { choosing = true }, selected = camera.current != null, enabled = enabled)
-            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
-                for (focal in focalLengths) {
-                    DropdownMenuItem(text = { FilmText(text(camera.lensLabel(focal))) }, onClick = {
-                        choosing = false
-                        onSelect(focal)
-                    })
+internal fun LensBar(app: MainActivity) =
+    LensBar(app.camera, !app.busy, app::chooseLens, app::text, app::chooseFraming)
+
+@Composable
+internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> Unit,
+    text: (String) -> String = { it }, onFraming: (Int) -> Unit = {}) {
+    val native = camera.available.sortedBy { camera.lensEquivalents[it] ?: it.toDouble() }
+    val main = camera.visibility.mainFocal
+    val frames = camera.framingOptions()
+    val controls = native.map { LensFraming(it, null) }.toMutableList()
+    val mainIndex = controls.indexOfFirst { it.lens == main }
+    controls.addAll(mainIndex + 1, frames)
+    if (controls.isEmpty()) return
+    val fullRow = camera.hasLensRow
+    val strip = if (fullRow) Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp) else Modifier
+    BoxWithConstraints(strip) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val slot = (maxWidth.value + 3f) / controls.size - 3f
+        val scroll = fullRow && slot < 43f
+        val row = if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+        Row(row.testTag("lens-row"), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (choice in controls) key(choice.lens, choice.mm) {
+                val id = choice.lens
+                val mm = choice.mm
+                val offer = if (mm == null) camera.teleCrop(id) else null
+                var chooseFallback by remember(offer) { mutableStateOf(false) }
+                val selected = when {
+                    mm != null -> camera.framingMm == mm
+                    offer != null && camera.framingMm == offer.mm -> true
+                    else -> camera.framingMm == null && camera.current == id
                 }
-            }
-        }
-        return
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (focal in focalLengths) {
-            val selected = camera.current == focal
-            Box(Modifier.size(44.dp, 44.dp).clip(RoundedCornerShape(5.dp))
-                .background(if (selected) brass else ink).border(1.dp, if (selected) brass else line, RoundedCornerShape(5.dp))
-                .semantics { contentDescription = text(camera.lensLabel(focal)) }
-                .clickable(enabled = enabled, role = Role.Button) { onSelect(focal) }, contentAlignment = Alignment.Center) {
-                val name = text(camera.lensButtonLabel(focal))
-                FilmText(name, color = if (selected) ink else paper, fontSize = if (name.length > 7) 8.sp else 10.sp, maxLines = 1)
+                val nativeName = camera.lensButtonLabel(id)
+                val title = when {
+                    mm != null -> mm.toString()
+                    nativeName.startsWith("超广角") -> text("超广")
+                    nativeName.startsWith("长焦") -> text("远摄")
+                    else -> text(nativeName)
+                }
+                val source = camera.lensEquivalents[id].mmText()
+                val detail = when {
+                    offer != null -> "${offer.mm}mm " + text("裁切")
+                    choice.simulated -> source.orEmpty() + " " + text("裁切")
+                    else -> source
+                }
+                val description = if (detail == null) text(camera.lensLabel(id)) else "$title · $detail"
+                val width = when {
+                    !fullRow -> Modifier.width(if (mm == null) 44.dp else 51.dp)
+                    scroll -> Modifier.width(58.dp)
+                    else -> Modifier.weight(1f)
+                }
+                val corner = RoundedCornerShape(5.dp)
+                Box(width.height(44.dp).clip(corner).background(if (selected) brass else ink)
+                    .border(1.dp, if (selected) brass else line, corner)
+                    .testTag(if (mm == null) "lens-native-$id" else "lens-frame-$mm")
+                    .semantics { contentDescription = description }
+                    .clickable(enabled = enabled, role = Role.Button) {
+                        if (mm != null) onFraming(mm)
+                        else if (offer != null) chooseFallback = true
+                        else onSelect(id)
+                    }, contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        FilmText(title, color = if (selected) ink else paper, fontSize = if (title.length > 6) 9.sp else 12.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, lineHeight = 15.sp)
+                        if (detail != null) {
+                            val widthDp = if (!fullRow) 44f else if (scroll) 58f else slot
+                            val cropped = choice.simulated || offer != null
+                            val fullLabelWidth = if (detail.length > 8) 63f else 54f
+                            val compact = cropped && widthDp < fullLabelWidth * scale
+                            val label = if (compact) text("裁切") else detail
+                            FilmText(label, color = if (selected) ink else Color(0xffddd8cc),
+                                fontSize = if (label.length > 8) 8.sp else 9.sp, lineHeight = 12.sp, maxLines = 1)
+                        }
+                    }
+                    if (offer != null) DropdownMenu(chooseFallback, { chooseFallback = false }) {
+                        DropdownMenuItem(text = { FilmText("重试远摄") }, onClick = {
+                            chooseFallback = false
+                            onSelect(id)
+                        })
+                        DropdownMenuItem(text = { FilmText(text("使用裁切") + " · ${offer.mm}mm") }, onClick = {
+                            chooseFallback = false
+                            onFraming(checkNotNull(offer.mm))
+                        })
+                    }
+                }
             }
         }
     }
@@ -349,7 +406,7 @@ private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
                     Phase.CAPTURING -> "正在冲印…"
                 }, color = if (canShoot) brass else muted, fontSize = 10.sp, maxLines = 2, lineHeight = 12.sp)
             }
-            LensBar(app)
+            if (!app.camera.hasLensRow) LensBar(app)
             Spacer(Modifier.width(4.dp))
             Box {
                 GalleryButton(app::openLast, enabled = !app.busy)
@@ -358,6 +415,7 @@ private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
                 }
             }
         }
+        if (app.camera.hasLensRow) LensBar(app)
         HorizontalDivider(color = app.shutter.finish.rim.copy(alpha = .54f))
         MechanicalDeck(app, textures) { isoDialog = true }
     }
@@ -559,6 +617,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         app.saved?.let { last ->
                             FilmText("最近成片  ${last.width} × ${last.height}", color = muted, fontSize = 12.sp)
                         }
+                        DevelopControls(app)
                         FilmGrainSettings(app)
                         Toggle("35mm 胶片齿孔", app.filmEdges, app::toggleFilmEdges)
                         FilmText("边码按胶卷型号匹配，未识别时使用 KODAK PORTRA 400。",

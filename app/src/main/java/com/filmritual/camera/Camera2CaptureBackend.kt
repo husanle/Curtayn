@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** A temporary Camera2 session, with a low-resolution AE/AF stream and a full-size still stream.
  * Maximum-pixel-mode outputs are never targeted by an ordinary preview request. */
 internal class Camera2CaptureBackend(private val context: Context): CaptureBackend {
+    @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
     override fun capture(path: CameraPath,target: CaptureTarget,rotation: Int,evIndex: Int,zoom: Float,
         onExposed: () -> Unit,onDone: (Result<CaptureSource>) -> Unit): Closeable {
@@ -42,21 +43,23 @@ internal class Camera2CaptureBackend(private val context: Context): CaptureBacke
             if(android.os.Looper.myLooper()==thread.looper)cleanup() else handler.post{cleanup()}
             onDone(result)
         }
-        fun fail(error: Throwable)=finish(Result.failure(if(error is HighResolutionCaptureException || error is java.util.concurrent.CancellationException)error
+        fun fail(error: Throwable)=finish(Result.failure(if(error is HighResolutionCaptureException || error is LensMismatch || error is java.util.concurrent.CancellationException)error
             else HighResolutionCaptureException(error.message ?: "系统未开放该镜头的最高像素拍摄",error)))
         fun complete() { image?.let { source -> capturedResult?.let { result ->
             val resultForLens: CaptureResult=path.physical?.let { result.physicalCameraResults[it] } ?: result
             val actualFocal=resultForLens.get(CaptureResult.LENS_FOCAL_LENGTH)
             if(path.physical!=null && path.focal.isFinite() && path.focal>0 &&
                 (actualFocal==null || kotlin.math.abs(actualFocal/path.focal-1f)>.08f)) {
-                fail(HighResolutionCaptureException("最高像素输出未能确认所选镜头，未保存替代主摄照片"));return
+                fail(LensMismatch());return
             }
             val metadata=linkedMapOf<String,String>()
             resultForLens.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let{metadata[androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME]="$it/1000000000"}
             resultForLens.get(CaptureResult.SENSOR_SENSITIVITY)?.let{metadata[androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY]=it.toString()}
             resultForLens.get(CaptureResult.LENS_APERTURE)?.let{metadata[androidx.exifinterface.media.ExifInterface.TAG_F_NUMBER]=it.toString()}
             actualFocal?.let{metadata[androidx.exifinterface.media.ExifInterface.TAG_FOCAL_LENGTH]=it.toString()}
-            finish(Result.success(source.copy(metadata=metadata)))
+            val reading = LensReading(result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID), actualFocal,
+                path.physical?.takeIf { it in result.physicalCameraResults })
+            finish(Result.success(source.copy(metadata = metadata, optics = reading)))
         } } }
         timeout=Runnable{fail(TimeoutException("最高像素拍摄超时，未降低分辨率"))}.also{watchdog.postDelayed(it,20000)}
         handler.post {

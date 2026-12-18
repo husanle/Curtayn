@@ -50,6 +50,7 @@ internal fun cameraFullReport(context: Context, camera: CameraState, compatibleZ
         Build.MANUFACTURER + " " + Build.MODEL + "\nAndroid " + Build.VERSION.RELEASE + " / " + Build.DISPLAY + "\n" +
         "preferredMode=${if (compatibleZoom) "logical" else "direct"} ready=${camera.ready} switching=${camera.switching}\n" +
         "current=${camera.current} available=${camera.available.sorted()} main=${camera.visibility.mainFocal} views=${camera.lensEquivalents}\n" +
+        "framingMm=${camera.framingMm ?: "native"} nativeFraction=${camera.cropFraction} unavailable=${camera.cropOffers}\n" +
         camera.diagnostics + "\n\nA discovered candidate is not proof that its preview or JPEG uses the intended sensor. " +
         "Please compare the actual field of view. No photos or location data are included."
 
