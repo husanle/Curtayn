@@ -406,6 +406,14 @@ private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
                     Phase.CAPTURING -> "正在冲印…"
                 }, color = if (canShoot) brass else muted, fontSize = 10.sp, maxLines = 2, lineHeight = 12.sp)
             }
+            Column(Modifier.testTag("roll-iso").clip(shape).clickable(enabled = app.canAdjustIso, role = Role.Button) { isoDialog = true }
+                .padding(horizontal = 5.dp).heightIn(min = 44.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                FilmText("ISO " + app.filmIso, color = brass, fontFamily = mono, fontSize = 12.sp)
+                if (app.rollGrainAmount == 0f) {
+                    FilmText(if (app.uiLanguage == UiLanguage.ZH) "颗粒关" else "Grain off", color = muted, fontSize = 10.sp)
+                }
+            }
             if (!app.camera.hasLensRow) LensBar(app)
             Spacer(Modifier.width(4.dp))
             Box {
@@ -423,10 +431,11 @@ private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
 }
 
 @Composable
-private fun IsoDialog(app: MainActivity, dismiss: () -> Unit) {
+internal fun IsoDialog(app: MainActivity, dismiss: () -> Unit) {
     Dialog(dismiss) {
         Column(Modifier.clip(shape).background(deck).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            FilmText("胶片感光度", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            FilmText("ISO " + app.filmIso, color = brass, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            GrainOffAction(app)
             FilmText("颗粒随档位变粗。手机曝光由相机自动控制。", color = muted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             for (row in (isoStops + app.roll.film.iso).distinct().sorted().chunked(3)) {
@@ -599,6 +608,8 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         TextButton(app::hearAdvance, enabled = app.audio) { FilmText("试听拨杆") }
                     }
                     2 -> {
+                        FilmIsoSettings(app)
+                        FilmGrainSettings(app)
                         for (dial in DialStyle.entries) {
                             Choice(dial.title, "ASA 刻度盘", app.dial == dial, dial.artwork) { app.chooseDial(dial) }
                         }
@@ -617,6 +628,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         app.saved?.let { last ->
                             FilmText("最近成片  ${last.width} × ${last.height}", color = muted, fontSize = 12.sp)
                         }
+                        FilmIsoSettings(app)
                         DevelopControls(app)
                         FilmGrainSettings(app)
                         Toggle("35mm 胶片齿孔", app.filmEdges, app::toggleFilmEdges)

@@ -226,6 +226,6 @@ private fun MechanicalShutter(app: MainActivity, enabled: Boolean, modifier: Mod
 
 @Composable
 private fun IsoDial(app: MainActivity, diameter: Dp, openStops: () -> Unit, modifier: Modifier) {
-    SensitivityDial(app.filmIso, app.dial, app.roll.phase != Phase.CAPTURING,
+    SensitivityDial(app.filmIso, app.dial, app.canAdjustIso,
         app::chooseIso, openStops, modifier.size(diameter).clip(CircleShape))
 }

@@ -567,8 +567,10 @@ class MainActivity : ComponentActivity() {
         preferences.edit().putFloat("hapticStrength", hapticStrength).apply()
         feedback.wind(advance, haptics, false)
     }
+    internal val canAdjustIso get() = medium == RecordingMedium.FILM && !exposureControlBusy && picker == null && libraryReady
+    internal val rollGrainAmount get() = filmGrainAmount
     fun chooseIso(value: Int) {
-        if (medium != RecordingMedium.FILM || busy || picker != null || value == filmIso) return
+        if (!canAdjustIso || value == filmIso || (value !in isoStops && value != roll.film.iso)) return
         filmIso = value
         preferences.edit().putInt("grainIso", value).apply()
         previewFilm()
