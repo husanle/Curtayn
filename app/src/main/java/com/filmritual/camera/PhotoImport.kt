@@ -70,6 +70,10 @@ internal class PhotoImport(private val context: Context, private val renderer: L
         }.also { thumbnails.put(key, it) }
     }
 
+    // A session owns its random sequence. Preview, retries and export share the same index.
+    private val sessionSeed = LabFinish.freshSeed()
+    fun frameSeed(index: Int) = (sessionSeed + index) and Int.MAX_VALUE
+
     suspend fun preview(uri: Uri, style: ImportStyle, index: Int): Bitmap =
         render(uri, style, index, true) { output, _ -> checkNotNull(BitmapFactory.decodeFile(output.file.path)) }
 
@@ -113,7 +117,7 @@ internal class PhotoImport(private val context: Context, private val renderer: L
                             PhotoPixels.open(input, exif, false)
                         }
                     },
-                        style.look.copy(grainSeed = uri.hashCode() and Int.MAX_VALUE),
+                        style.look.copy(grainSeed = frameSeed(index)),
                         style.edge(index), output, continuation::resumeWith)
                 }
                 ensureActive()

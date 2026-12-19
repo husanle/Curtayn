@@ -27,6 +27,16 @@ internal class PreviewMetering(
     private data class Binding(val camera: Camera, val control: Camera2CameraControl, val sensor: Rect?, val limit: Int)
 
     private var binding: Binding? = null
+    private var framing = 1.0
+    fun setFraming(fraction: Double) {
+        if (framing == fraction) return
+        framing = fraction
+        latestGrid = null
+        lastReading = null
+        exposurePlan.select(mode)
+        highlights = emptyList()
+        dirty = true
+    }
     private var bias = 0f
     private var mode = MeteringMode.WEIGHTED
     private var target: Pair<Float, Float>? = null
@@ -343,6 +353,12 @@ internal class PreviewMetering(
         return zones.mapNotNull { region ->
             val inView = RectF(frame.left + frame.width() * region.left, frame.top + frame.height() * region.top,
                 frame.left + frame.width() * region.right, frame.top + frame.height() * region.bottom)
+            if (framing < 1.0) {
+                val w = view.width.toFloat()
+                val h = view.height.toFloat()
+                inView.set(sensorPoint(inView.left, w, framing), sensorPoint(inView.top, h, framing),
+                    sensorPoint(inView.right, w, framing), sensorPoint(inView.bottom, h, framing))
+            }
             inverse.mapRect(inView)
             val rect = Rect().also { inView.round(it) }
             if (rect.intersect(bounds)) MeteringRectangle(rect, region.weight) else null

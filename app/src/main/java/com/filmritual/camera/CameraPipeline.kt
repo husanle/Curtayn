@@ -90,7 +90,11 @@ class CameraPipeline(
     private var compatibleZoom = false
     private var zoomRequest = 0
     private var previewReady = false
-    private var routeOpticalConfirmed = true
+    private var opticalTarget: OpticalTarget? = null
+    private var opticalLock = OpticalLock(null)
+    private var framing = LensFraming(0, null)
+    // CameraX may issue several requests per still. Match only the result for this image's timestamp.
+    private val frameReadings = android.util.LruCache<Long, LensReading>(48)
     private var zoomPending = false
     private var diagnosticCatalog = ""
     private var diagnosticAt = 0L
@@ -117,7 +121,7 @@ class CameraPipeline(
         if (serial != null && token == frameGeneration && serial >= frameGoal && frameNoticePending.compareAndSet(false, true)) {
             main.execute {
                 frameNoticePending.set(false)
-                if (!closed && generation == token && capture != null && !zoomPending && routeOpticalConfirmed && heartbeat.snapshot().frames >= frameGoal) {
+                if (!closed && generation == token && capture != null && !zoomPending && opticalLock.confirmed && heartbeat.snapshot().frames >= frameGoal) {
                     frameGoal = Long.MAX_VALUE
                     previewReady = true
                     state.current?.let { lastReady = it }
@@ -286,7 +290,9 @@ class CameraPipeline(
         val source = provider ?: return
         unavailable = emptySet()
         scan(source)
-        switchTo(state.current?.takeIf { it in paths } ?: mainLens ?: 0, force = true)
+        val preset = state.framingMm?.takeIf { it == 35 || it == 50 }?.let { state.framingFor(it) }
+        val selected = preset?.lens ?: state.current?.takeIf { it in paths } ?: mainLens ?: 0
+        switchTo(selected, force = true, frameMm = preset?.mm)
     }
 
     private fun scan(source: ProcessCameraProvider) {
@@ -402,11 +408,31 @@ class CameraPipeline(
         }.getOrNull()
     }
 
-    fun switchTo(equiv: Int, force: Boolean = false, recovering: Boolean = false) {
-        if (closed || captureInProgress || (!force && state.ready && state.current == equiv)) return
+    private fun setFraming(value: LensFraming) {
+        framing = value
+        renderer.previewFraction = value.fraction
+        metering.setFraming(value.fraction)
+    }
+
+    fun chooseFraming(mm: Int) {
+        if (mm != 35 && mm != 50 && state.cropOffers.none { state.teleCrop(it)?.mm == mm }) return
+        val choice = state.framingFor(mm, unavailable) ?: return
+        switchTo(choice.lens, frameMm = mm)
+    }
+
+    fun switchTo(equiv: Int, force: Boolean = false, recovering: Boolean = false, frameMm: Int? = null) {
+        if (closed || captureInProgress) return
+        val next = if (frameMm == null) LensFraming(equiv, null)
+            else state.framingFor(frameMm, unavailable)?.takeIf { it.lens == equiv } ?: return
+        if (!force && state.ready && state.current == equiv) {
+            // Software framing never touches the CameraX zoom ratio or the optical lock.
+            if (next != framing) { setFraming(next); show(state) }
+            return
+        }
         val source = provider ?: return
         // A failed attempt does not erase real hardware from the catalogue. Explicit taps retry it.
         if (!force && !recovering && equiv in unavailable) { unavailable = unavailable - equiv; updateAvailable() }
+        val isTele = state.isTelephoto(equiv)
         val candidates = (if (recovering) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else
             cameraRoutes(paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty(),
                 fallbackPrimary, equiv in zoomFocals() && equiv != mainLens,
@@ -414,6 +440,7 @@ class CameraPipeline(
             .ifEmpty { if (equiv == 0 || equiv == mainLens) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else emptyList() }
 
         if (candidates.isEmpty()) return
+        setFraming(next)
         zoomWait?.cancel(); zoomWait = null
         switchTimeout?.let(handler::removeCallbacks)
         zoomRequest++
@@ -430,7 +457,13 @@ class CameraPipeline(
                 show(state.copy(ready = false, switching = false, message = "返回相机后重新连接")); return
             }
             recordLensEvent("switch failed target=$equiv: $message")
-            if (auxiliary) recoverPrimary("该镜头未响应，已返回主摄", equiv)
+            if (auxiliary && framing.mm != null) {
+                val mm = framing.mm!!
+                unavailable = unavailable + equiv
+                val backup = state.framingFor(mm, unavailable)
+                if (backup != null) switchTo(backup.lens, force = true, frameMm = mm)
+                else recoverPrimary("未确认目标镜头，已返回主摄", equiv)
+            } else if (auxiliary) recoverPrimary("未确认目标镜头，已返回主摄", equiv)
             else { previewReady = false; show(state.copy(ready = false, switching = false, message = "相机未恢复，请重新连接相机")) }
         }
         switchTimeout = Runnable { if (!closed && request == attempt && !state.ready) failed("镜头切换超时") }
@@ -453,7 +486,12 @@ class CameraPipeline(
             }
             zoomWait?.cancel(); zoomWait = null
             previewReady = false; zoomPending = false
-            routeOpticalConfirmed = !useCompatible || expectedOptics.isEmpty()
+            val target = if (useCompatible || isTele) OpticalTarget(route, expectedOptics,
+                paths.filterKeys { it != equiv }.values.flatten()) else null
+            opticalTarget = target
+            val lock = OpticalLock(target)
+            opticalLock = lock
+            frameReadings.evictAll()
             frameGeneration = -1; frameGoal = Long.MAX_VALUE
             camera = null; metering.bind(null); capture = null; active = null
             val token = ++generation
@@ -495,14 +533,26 @@ class CameraPipeline(
                     val physicalResults = result.physicalCameraResults
                     val outputResult = selected.physical?.let { physicalResults[it] } ?: result
                     val focal = outputResult.get(CaptureResult.LENS_FOCAL_LENGTH)
+                    val reading = LensReading(physicalId, focal, selected.physical?.takeIf { it in physicalResults })
+                    if (target != null) result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { frameReadings.put(it, reading) }
                     val actualZoom = result.get(CaptureResult.CONTROL_ZOOM_RATIO)
                     val exposureNs = outputResult.get(CaptureResult.SENSOR_EXPOSURE_TIME)
                     val sensorIso = outputResult.get(CaptureResult.SENSOR_SENSITIVITY)
                     main.execute {
                         if (!closed && generation == token) {
-                            if (useCompatible && !routeOpticalConfirmed && logicalLensConfirmed(expectedOptics, physicalId, focal)) {
-                                routeOpticalConfirmed = true
-                                recordLensEvent("logical route optical module confirmed: id=$physicalId focal=$focal")
+                            if (target != null && !zoomPending && !captureInProgress) {
+                                val wasConfirmed = lock.confirmed
+                                lock.observe(reading)
+                                if (!wasConfirmed && lock.confirmed)
+                                    recordLensEvent("confirmed target=$equiv id=$physicalId output=${reading.outputId} focal=$focal")
+                                if (wasConfirmed && !lock.confirmed && previewReady) {
+                                    recordLensEvent("lost target=$equiv id=$physicalId focal=$focal")
+                                    awaitPreview(equiv)
+                                    handler.postDelayed({
+                                        if (!closed && generation == token && !previewReady && !captureInProgress)
+                                            retry("实际镜头已改变", skipProfile = true)
+                                    }, 1200L)
+                                }
                             }
                             if (ae != state.exposure) show(state.copy(exposure = ae))
                             if (!captureInProgress) metering.onFrame(crop,
@@ -554,20 +604,24 @@ class CameraPipeline(
                     onFailure = { reason -> retry(reason, skipProfile = true) })
                 if (!zoomStarted) { retry("变焦不可用", skipProfile = true); return@onSuccess }
                 handler.postDelayed({
-                    if (!closed && request == attempt && generation == token && !previewReady) retry("镜头没有持续输出画面")
+                    if (!closed && request == attempt && generation == token && !previewReady && !captureInProgress) {
+                        if (!lock.confirmed && heartbeat.snapshot().frames >= 3)
+                            retry("目标镜头未确认", skipProfile = true)
+                        else retry("镜头没有持续输出画面")
+                    }
                 }, minOf(if (auxiliary && candidates.size > 1) 2500L else 5000L, maxOf(1L, expiresAt - SystemClock.elapsedRealtime())))
             }.onFailure { error -> retry("${error.javaClass.simpleName}: ${error.message ?: "相机组合不支持"}") }
         }
-        val first = candidates.first()
-        if (!force && first.logicalZoom && active == first.path &&
-            changeZoom(equiv, onFailure = { _ -> tryNext(1) })) return
+        // Each different lens needs its own callback, expected optics and timeout.
+        // Reusing the previous logical camera here used to inherit the main camera's ready flag.
         tryNext(0)
     }
 
     fun focus(x: Float, y: Float) {
         if (!state.ready || captureInProgress || view.width == 0 || view.height == 0) return
         runCatching {
-            val point = view.meteringPointFactory.createPoint(x.coerceIn(0f, view.width.toFloat()), y.coerceIn(0f, view.height.toFloat()))
+            val point = view.meteringPointFactory.createPoint(sensorPoint(x, view.width.toFloat(), framing.fraction),
+                sensorPoint(y, view.height.toFloat(), framing.fraction))
             camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
                 .setAutoCancelDuration(3, TimeUnit.SECONDS).build())
         }
@@ -575,10 +629,12 @@ class CameraPipeline(
 
     fun shoot(film: FilmRender, edge: FilmEdge?, imprint: DateImprint?, onExposed: () -> Unit, onDone: (Result<SavedFrame>) -> Unit): Boolean {
         val session = capture ?: return false
-        if (!state.ready || captureInProgress || closed) return false
+        if (!state.ready || !opticalLock.confirmed || captureInProgress || closed) return false
         captureInProgress = true
         val path = active
-        val equivalent = state.current?.let { state.lensEquivalents[it] ?: it.toDouble() }
+        val selectedFrame = framing
+        val proof = opticalTarget
+        val equivalent = if (selectedFrame.simulated) selectedFrame.mm?.toDouble() else state.lensEquivalents[state.current]
         val target = activeCapabilities?.target ?: requestedJpegMaximum?.let { CaptureTarget(it,CapturePixelMode.DEFAULT) }
         val expectedMaximum = target?.size ?: requestedJpegMaximum ?: session.resolutionInfo?.resolution
         val physicalOrientationDiffers = path?.physical?.let { physical -> runCatching {
@@ -595,18 +651,26 @@ class CameraPipeline(
             previewWatchdog.resume()
             if (!closed) capture?.targetRotation = deviceRotation
             if (!closed) onDone(result)
-            if (!closed && useFullSensor) state.current?.let { switchTo(it,force=true) }
+            if (!closed && result.exceptionOrNull() is LensMismatch)
+                recoverPrimary("未确认目标镜头，已返回主摄", state.current)
+            else if (!closed && useFullSensor) state.current?.let { switchTo(it, force = true, frameMm = selectedFrame.mm) }
             if (detached) release()
         }
         fun exposed() { main.execute { if (!closed) onExposed() } }
-        fun process(frame: CapturedJpeg) {
+        fun process(frame: CapturedJpeg, reading: LensReading?) {
+            if (proof != null) {
+                val exifFocal = frame.exif?.getAttributeDouble(ExifInterface.TAG_FOCAL_LENGTH, Double.NaN)?.toFloat()
+                val accepted = proof.acceptsStill(reading, exifFocal)
+                main.execute { if (!closed) recordLensEvent("still optics=$reading exifFocal=$exifFocal accepted=$accepted") }
+                if (!accepted) { done(Result.failure(LensMismatch())); return }
+            }
             val transform=PhotoTransform.from(frame.rotation,frame.exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION,0),frame.normalExifUpright)
             val output=runCatching{File.createTempFile("rendered-", ".jpg",context.cacheDir)}.getOrElse{done(Result.failure(it));return}
-            renderer.renderToFile(frame.bytes, transform, film, edge, imprint, output) { result ->
+            renderer.renderToFile(frame.bytes, transform, film, edge, imprint, output, selectedFrame.fraction) { result ->
                 io.execute { done(result.mapCatching { filtered -> publishPhoto(context, filtered, frame.exif, equivalent, path, film) }) }
             }
         }
-        if(useFullSensor && target!=null && path!=null) {
+        if(useFullSensor && path!=null) {
             val zoom=camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
             val rotation=runCatching {
                 val info=context.getSystemService(CameraManager::class.java).getCameraCharacteristics(path.physical ?: path.parent)
@@ -624,7 +688,7 @@ class CameraPipeline(
                         io.execute { runCatching { checkedJpeg(source.bytes,source.rotation,expectedMaximum).also { frame ->
                             source.metadata.forEach { (tag,value) -> frame.exif?.setAttribute(tag,value) }
                         } }
-                            .onSuccess(::process).onFailure { done(Result.failure(it)) } }
+                            .onSuccess { process(it, source.optics) }.onFailure { done(Result.failure(it)) } }
                     }.onFailure { done(Result.failure(it)) }
                 }
             },300)
@@ -636,9 +700,10 @@ class CameraPipeline(
                     exposed()
                 }
                 override fun onCaptureSuccess(image: ImageProxy) {
+                    val timestamp = image.imageInfo.timestamp
                     val captured = runCatching { image.use { readJpeg(it, expectedMaximum) } }
                     val frame = captured.getOrElse { done(Result.failure(it)); return }
-                    process(frame)
+                    process(frame, frameReadings.get(timestamp))
                 }
                 override fun onError(exception: ImageCaptureException) { done(Result.failure(exception)) }
             })
@@ -666,7 +731,11 @@ class CameraPipeline(
             runCatching { ExifInterface(bytes.inputStream()) }.getOrNull(),normalExifUpright)
     }
 
-    private fun show(updated: CameraState) { state = updated.copy(deviceRotation = deviceRotation, frontCamera = frontCamera); onState(state) }
+    private fun show(updated: CameraState) {
+        state = updated.copy(deviceRotation = deviceRotation, frontCamera = frontCamera,
+            framingMm = framing.mm, cropFraction = framing.fraction, cropOffers = unavailable)
+        onState(state)
+    }
 
     fun close() {
         closed = true
@@ -693,5 +762,6 @@ data class CameraState(val ready: Boolean = false, val current: Int? = null, val
     val photoRotation: Int = 90, val diagnostics: String = "", val deviceRotation: Int = 0,
     val frontCamera: Boolean = false, val canSwitchCamera: Boolean = false, val lensLabels: Map<Int, String> = emptyMap(),
     val switching: Boolean = false, val lensNotice: String? = null, val visibility: CameraVisibility = CameraVisibility(), val lensEquivalents: Map<Int, Double> = emptyMap(), val exposureRange: ExposureDialRange = ExposureDialRange(),
-    val maximumSize: Size? = null, val maximumMode: String = "")
+    val maximumSize: Size? = null, val maximumMode: String = "",
+    val framingMm: Int? = null, val cropFraction: Double = 1.0, val cropOffers: Set<Int> = emptySet())
 data class SavedFrame(val uri: Uri, val width: Int, val height: Int)

@@ -144,6 +144,17 @@ class MainActivity : ComponentActivity() {
         private set
     var cubeStrength by mutableStateOf(1f)
         private set
+    internal var frameSeed by mutableStateOf(LabFinish.freshSeed())
+        private set
+    internal var lab by mutableStateOf(LabFinish())
+        private set
+
+    internal fun changeLab(value: LabFinish) {
+        lab = value
+        preferences.edit().putString("labFinish", value.encode()).apply()
+        previewFilm()
+    }
+
     var filmGrainAmount by mutableStateOf(1f)
         private set
     var cubeGrain by mutableStateOf(0f)
@@ -205,6 +216,7 @@ class MainActivity : ComponentActivity() {
         filmEdges = preferences.getBoolean("filmEdges", false)
         cubeStrength = preferences.getFloat("cubeStrength", 1f).coerceIn(0f, 1f)
         cubeGrain = preferences.getFloat("cubeGrain", 0f).coerceIn(0f, 1f)
+        lab = LabFinish.decode(preferences.getString("labFinish", null))
         filmGrainAmount = preferences.getFloat("filmGrainAmount",1f).takeIf(Float::isFinite)?.coerceIn(0f,2f) ?: 1f
         feedback.intensity = hapticStrength
         audio = preferences.getBoolean("audio", true)
@@ -297,10 +309,19 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { pipeline?.close(); feedback.close(); super.onDestroy() }
 
     fun chooseLens(equivalent: Int) {
-        if (camera.ready && camera.current == equivalent) return
+        if (exposureControlBusy) return
+        if (camera.ready && camera.current == equivalent && camera.framingMm == null) return
         meteringSpot = null
         notice = null
         pipeline?.switchTo(equivalent)
+        pipeline?.setMetering(meteringMode, null)
+    }
+
+    fun chooseFraming(mm: Int) {
+        if (exposureControlBusy || camera.frontCamera) return
+        meteringSpot = null
+        notice = null
+        pipeline?.chooseFraming(mm)
         pipeline?.setMetering(meteringMode, null)
     }
 
@@ -450,10 +471,18 @@ class MainActivity : ComponentActivity() {
         preferences.edit().putFloat("hapticStrength", hapticStrength).apply()
         feedback.wind(advance, haptics, false)
     }
+    internal val canAdjustIso get() = !exposureControlBusy && picker == null && libraryReady
+    internal val rollGrainAmount get() = if (roll.film.isCustomCube) cubeGrain else filmGrainAmount
     fun chooseIso(value: Int) {
-        if (roll.phase == Phase.CAPTURING || picker != null || value == filmIso) return
+        if (!canAdjustIso || value == filmIso || (value !in isoStops && value != roll.film.iso)) return
         filmIso = value
-        preferences.edit().putInt("grainIso", value).apply()
+        val edit = preferences.edit().putInt("grainIso", value)
+        // Leave imported LUTs clean until the user actually turns ISO. Respect explicit zero.
+        if (roll.film.isCustomCube && cubeGrain == 0f && !preferences.contains("cubeGrain")) {
+            cubeGrain = 1f
+            edit.putFloat("cubeGrain", cubeGrain)
+        }
+        edit.apply()
         previewFilm()
         feedback.detent(dial, haptics, audio)
     }
@@ -479,10 +508,16 @@ class MainActivity : ComponentActivity() {
         picker = film
         previewFilm()
     }
+    internal val labGrainLimit get() = if ((picker ?: roll.film).isCustomCube) 1f else 2f
+    internal fun adjustLabGrain(value: Float) {
+        if ((picker ?: roll.film).isCustomCube) changeCubeGrain(value) else changeFilmGrainAmount(value)
+    }
+
     internal fun currentRender(): FilmRender {
         val selected = picker ?: roll.film
-        return FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,
+        val look = FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,
             if (selected.isCustomCube) cubeStrength else 1f, if (selected.isCustomCube) cubeGrain else filmGrainAmount)
+        return look.copy(finish = lab, grainSeed = frameSeed)
     }
     internal fun importRenderer() = LutRenderer(cubeLibrary::cube, { _, _ -> }, {})
     internal fun importLooks(): List<Film> = lookArrangement.sort(
@@ -622,8 +657,10 @@ class MainActivity : ComponentActivity() {
             result.onSuccess {
                 lookArrangement.used(render.film.key)
                 saved = it
+                frameSeed = LabFinish.freshSeed()
+                previewFilm()
                 notice = "${it.width} × ${it.height}"
-            }.onFailure { error -> notice = when(error){is MaximumResolutionException -> "该镜头未返回最高分辨率，请重试";is HighResolutionCaptureException -> error.message;else -> "保存失败，可重拍"} }
+            }.onFailure { error -> notice = when(error){is MaximumResolutionException -> "该镜头未返回最高分辨率，请重试";is HighResolutionCaptureException, is LensMismatch -> error.message;else -> "保存失败，可重拍"} }
         }) ?: false
         if (!accepted) roll = roll.complete(false)
     }

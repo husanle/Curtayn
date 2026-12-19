@@ -13,6 +13,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
@@ -58,17 +59,20 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
     var stopping by remember { mutableStateOf(false) }
     val running = progress > 0
     val scope = rememberCoroutineScope()
-    val style = ImportStyle(original.copy(film = film, strength = strength,
+    var labOpen by remember { mutableStateOf(false) }
+    var lab by remember { mutableStateOf(original.finish) }
+    var grain by remember { mutableFloatStateOf(original.grainAmount) }
+    val labTitle = if (app.uiLanguage == UiLanguage.ZH) "冲洗" else "Lab"
+    val style = ImportStyle(original.copy(film = film, strength = strength, finish = lab, grainAmount = grain,
         instantFrame = frame == ImportFrame.INSTANT, printStock = stock, instantFormat = format,
         iso = if (film == original.film) original.iso else film.iso),
         perforated = frame == ImportFrame.FILM)
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var preview by remember(index) { mutableStateOf<Bitmap?>(null) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(style, index, running) {
         if (running) return@LaunchedEffect
         error = false
-        preview = null
-        delay(180)
+        delay(if (labOpen) 100 else 180)
         try {
             preview = session.preview(sources[index], style, index)
         } catch (cancelled: CancellationException) {
@@ -81,13 +85,14 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
     }
     fun back() {
         if (choosing) choosing = false
+        else if (labOpen) { labOpen = false; compare = false }
         else if (!running) cancel()
     }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().padding(12.dp).testTag("photo-import"),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Control(if (choosing) "返回" else "取消", ::back, enabled = !running)
+                Control(if (choosing || labOpen) "返回" else "取消", ::back, enabled = !running)
                 Spacer(Modifier.width(10.dp))
                 FilmText("影像暗房", Modifier.weight(1f), color = paper, fontSize = 17.sp)
                 FilmText("${if (running) progress else index + 1} / ${sources.size}", color = brass, fontSize = 14.sp)
@@ -102,7 +107,7 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
                 }
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f).background(deck), contentAlignment = Alignment.Center) {
-                    val bitmap = preview
+                    val bitmap = if (error) null else preview
                     when {
                         compare -> AlbumImage(sources[index], true, Modifier.fillMaxSize())
                         bitmap != null -> Image(bitmap.asImageBitmap(), app.text("预览"), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
@@ -115,6 +120,19 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         FilmText(app.text("正在另存") + "  " + progress + " / " + sources.size, Modifier.weight(1f), color = paper)
                         Control(if (stopping) "正在停止…" else "处理完这张后停止", { stopping = true }, enabled = !stopping)
+                    }
+                } else if (labOpen) {
+                    Column(Modifier.fillMaxWidth().heightIn(max=300.dp).verticalScroll(rememberScrollState())) {
+                        LabPanel(app.uiLanguage, lab, session.frameSeed(index), { lab = it; compare = false },
+                            grain, { grain = it; compare = false })
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Control("原图", { compare = !compare }, selected = compare)
+                        if (sources.size > 1) {
+                            Control("‹", { index--; compare=false }, enabled=index>0)
+                            Control("›", { index++; compare=false }, enabled=index<sources.lastIndex)
+                        }
+                        Control("完成", ::back, selected = true)
                     }
                 } else {
                     if (sources.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -131,6 +149,8 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
                             FilmText(film.label + "  ▾", color = brass, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Control("原图", { compare = !compare }, selected = compare)
+                        Spacer(Modifier.width(6.dp))
+                        Control(labTitle, { labOpen = true; compare = false }, selected = lab.active)
                         Spacer(Modifier.width(6.dp))
                         Control("换滤镜", { choosing = true })
                     }

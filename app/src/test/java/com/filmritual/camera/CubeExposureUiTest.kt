@@ -1,5 +1,8 @@
 package com.filmritual.camera
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import java.io.File
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
@@ -31,10 +34,19 @@ class CubeExposureUiTest {
             state("permitted", true)
             state("camera", CameraState(ready = true, current = 24, available = setOf(14,24,70,120),
                 lensLabels = mapOf(14 to "超广角",24 to "主摄",70 to "长焦 1",120 to "长焦 2"),
+                visibility = CameraVisibility(mainFocal = 24),
+                lensEquivalents = mapOf(14 to 13.7, 24 to 24.0, 70 to 70.0, 120 to 120.0),
                 exposureRange = ExposureDialRange(-9,9,1f/3)))
         }
     }
     private fun check() {
+        compose.onNodeWithTag("lens-row").performScrollTo().assertIsDisplayed()
+        val strip = compose.onNodeWithTag("lens-row").fetchSemanticsNode().boundsInRoot
+        val buttons = listOf("native-14", "native-24", "frame-35", "frame-50", "native-70", "native-120").map {
+            compose.onNodeWithTag("lens-$it").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue(buttons.zipWithNext().all { (left, right) -> left.right <= right.left })
+        assertFalse(strip.overlaps(compose.onNodeWithTag("gallery-button").fetchSemanticsNode().boundsInRoot))
         compose.onNodeWithTag("exposure-dial").performScrollTo().assertIsDisplayed().assertIsEnabled()
         val ev = compose.onNodeWithTag("exposure-dial").fetchSemanticsNode().boundsInRoot
         val deck = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
@@ -46,6 +58,33 @@ class CubeExposureUiTest {
         assertEquals(.75f, finder.width / finder.height, .01f)
         for (text in listOf("设置", "关于")) compose.onNodeWithText(text).assertIsDisplayed()
     }
+    @Test fun presetsShowTheSourceLensAndRestoreTheNativeSelection() {
+        ready()
+        val app = compose.activity
+        val normal = app.camera
+        compose.onNodeWithTag("lens-row").assertIsDisplayed()
+        compose.onAllNodesWithText("24mm 裁切").assertCountEquals(2)
+        compose.onNodeWithText("13.7mm").assertIsDisplayed()
+        for (mm in listOf(35, 50)) {
+            compose.runOnIdle { state("camera", normal.copy(framingMm = mm, cropFraction = 24.0 / mm)) }
+            compose.onNodeWithText("${mm}mm · 裁切").assertIsDisplayed()
+        }
+        compose.runOnIdle { state("camera", normal) }
+        compose.onNodeWithText("50mm · 裁切").assertDoesNotExist()
+        val bounds = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle {
+            val view = app.window.decorView
+            val bitmap = Bitmap.createBitmap(bounds.width.toInt(), bounds.height.toInt(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(bitmap)
+                canvas.translate(-bounds.left, -bounds.top)
+                view.draw(canvas)
+                File("build/update-ui/cube-lenses.png").apply { parentFile?.mkdirs() }.outputStream()
+                    .use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } finally { bitmap.recycle() }
+        }
+    }
+
     @Test fun everyMechanicalBodyHasSeparateEvControlsAndEvDoesNotWindFilm() {
         ready()
         val app = compose.activity

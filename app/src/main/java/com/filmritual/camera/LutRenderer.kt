@@ -41,6 +41,8 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
     private var inputCount = 0
     private var closing = false
     @Volatile var film = FilmRender(Film.EKTAR, Film.EKTAR.iso)
+    @Volatile internal var previewFraction = 1.0
+    private val labUniforms = LabUniforms()
     private var grainSeed = Random.nextInt(1,Int.MAX_VALUE)
     @Volatile internal var onLuminance: ((Int, MeteringGrid) -> Unit)? = null
     private var meteredAt = 0L
@@ -84,10 +86,17 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                             if (binding.first != session) continue
                             val target = binding.second
                             output.updateTransformMatrix(outputMatrix, inputMatrix)
+                            val fraction = previewFraction.toFloat()
+                            if (fraction < 1f) {
+                                val offset = (1f - fraction) * .5f
+                                android.opengl.Matrix.translateM(outputMatrix, 0, offset, offset, 0f)
+                                android.opengl.Matrix.scaleM(outputMatrix, 0, fraction, fraction, 1f)
+                            }
                             current.use(target)
                             glViewport(0, 0, output.size.width, output.size.height)
                             draw(current, current.previewProgram, GL_TEXTURE_EXTERNAL_OES, oes, outputMatrix, selected,
-                                minOf(output.size.width, output.size.height),seed=selected.grainSeed ?: grainSeed)
+                                minOf(output.size.width, output.size.height), seed=selected.grainSeed ?: grainSeed,
+                                field=if (selected.finish.active) LabSpace.preview(output.size.width, output.size.height) else null)
                             check(eglSwapBuffers(current.display, target)) { "取景输出中断" }
                             onFrame(session)
                             val now = android.os.SystemClock.elapsedRealtime()
@@ -177,9 +186,9 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
     }
 
     internal fun renderToFile(jpeg: ByteArray, transform: PhotoTransform, selected: FilmRender, edge: FilmEdge?,
-        imprint: DateImprint?, output: File, callback: (Result<EncodedPhoto>) -> Unit) {
+        imprint: DateImprint?, output: File, fraction: Double = 1.0, callback: (Result<EncodedPhoto>) -> Unit) {
         executor.execute {
-            val result = runCatching { renderStream(jpeg, transform, selected, edge, imprint, output) }
+            val result = runCatching { renderStream(jpeg, transform, selected, edge, imprint, output, fraction) }
             if(result.isSuccess && selected.grainSeed==null)grainSeed=(grainSeed+1).and(Int.MAX_VALUE)
             if (result.isFailure) output.delete()
             callback(result)
@@ -202,28 +211,35 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
     /** Bound output storage independently of pixel count. No full-size output bitmap. */
     @Suppress("DEPRECATION")
     private fun renderStream(jpeg: ByteArray, transform: PhotoTransform, selected: FilmRender, edge: FilmEdge?,
-        imprint: DateImprint?, output: File): EncodedPhoto {
+        imprint: DateImprint?, output: File, fraction: Double): EncodedPhoto {
         val source = checkNotNull(BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.size, false))
-        return PhotoPixels(source, transform).use { renderPixels(it, transform, selected, edge, imprint, output) }
+        return PhotoPixels(source, transform).use { renderPixels(it, transform, selected, edge, imprint, output, fraction) }
     }
 
     private fun renderPixels(decoder: PhotoPixels, transform: PhotoTransform, selected: FilmRender, edge: FilmEdge?,
-        imprint: DateImprint?, output: File): EncodedPhoto {
+        imprint: DateImprint?, output: File, fraction: Double = 1.0): EncodedPhoto {
         val current = gpu ?: Gpu().also { gpu = it }
         current.use(current.buffer)
-        val orientation = PhotoOrientation(decoder.width, decoder.height, transform.rotation)
-        val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
-        val instant = if (selected.instantFrame) InstantPrintLayout(orientation.width, orientation.height, selected.instantFormat, selected.instantRotation) else null
+        // Crop the oriented source once, before calculating the paper, edge and date positions.
+        // Each output pixel samples one native pixel. No scaled bitmap or intermediate JPEG.
+        val full = PhotoOrientation(decoder.width, decoder.height, transform.rotation)
+        val window = nativeWindow(full.width, full.height, fraction)
+        val strip = edge?.let { FilmStripLayout(window.width, window.height) }
+        val instant = if (selected.instantFrame) InstantPrintLayout(window.width, window.height, selected.instantFormat, selected.instantRotation) else null
         val photoLeft = strip?.photoLeft ?: instant?.photoLeft ?: 0
         val photoTop = strip?.photoTop ?: instant?.photoTop ?: 0
-        val outputWidth = strip?.width ?: instant?.width ?: orientation.width
-        val outputHeight = strip?.height ?: instant?.height ?: orientation.height
+        val outputWidth = strip?.width ?: instant?.width ?: window.width
+        val outputHeight = strip?.height ?: instant?.height ?: window.height
         val photo = RectF(photoLeft.toFloat(), photoTop.toFloat(),
-            (photoLeft + (instant?.photoWidth ?: orientation.width)).toFloat(),
-            (photoTop + (instant?.photoHeight ?: orientation.height)).toFloat())
+            (photoLeft + (instant?.photoWidth ?: window.width)).toFloat(),
+            (photoTop + (instant?.photoHeight ?: window.height)).toFloat())
         val placement = transform.matrix(decoder.width, decoder.height).apply {
-            postTranslate((photoLeft-(instant?.cropLeft ?: 0)).toFloat(), (photoTop-(instant?.cropTop ?: 0)).toFloat())
+            postTranslate((photoLeft - window.left - (instant?.cropLeft ?: 0)).toFloat(),
+                (photoTop - window.top - (instant?.cropTop ?: 0)).toFloat())
         }
+        val field = LabSpace(android.graphics.Matrix(placement).apply {
+            postTranslate(-photo.left, -photo.top)
+        }, photo.width(), photo.height())
         val inverse = android.graphics.Matrix().also { check(placement.invert(it)) }
         val maxTexture = IntArray(1).also { glGetIntegerv(GL_MAX_TEXTURE_SIZE,it,0) }[0]
         val tile = minOf(1024,maxTexture).also { check(it>0) }
@@ -262,7 +278,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                             glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0)
                             check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE)
                             glViewport(0,0,region.width(),region.height())
-                            draw(current,current.stillProgram,GL_TEXTURE_2D,input,identity,selected,minOf(decoder.width,decoder.height),x,y,seed)
+                            draw(current,current.stillProgram,GL_TEXTURE_2D,input,identity,selected,minOf(decoder.width,decoder.height),x,y,seed,field=field)
                             bytes.clear();glReadPixels(0,0,region.width(),region.height(),GL_RGBA,GL_UNSIGNED_BYTE,bytes)
                             check(glGetError()==GL_NO_ERROR) { "成片颜色处理失败" };bytes.rewind()
                             val result=Bitmap.createBitmap(region.width(),region.height(),Bitmap.Config.ARGB_8888)
@@ -270,7 +286,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                         }
                         canvas.restoreToCount(saved)
                     }
-                    imprint?.let { canvas.drawFilmDateImprint(it,photo,if(instant!=null)selected.instantRotation else orientation.rotation) }
+                    imprint?.let { canvas.drawFilmDateImprint(it,photo,if(instant!=null)selected.instantRotation else full.rotation) }
                     encoder.write(band,rows)
                 }
                 encoder.finish()
@@ -301,6 +317,8 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         val strip = edge?.let { FilmStripLayout(orientation.width, orientation.height) }
         val photoLeft = strip?.photoLeft ?: 0
         val photoTop = strip?.photoTop ?: 0
+        val field = LabSpace(PhotoTransform(orientation.rotation).matrix(width,height),
+            orientation.width.toFloat(), orientation.height.toFloat())
         val tileSize = minOf(1024, max)
         check(tileSize > 0)
         val bytes = ByteBuffer.allocateDirect(minOf(tileSize, width) * minOf(tileSize, height) * 4)
@@ -338,7 +356,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0)
                     check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
                     glViewport(0, 0, tileWidth, tileHeight)
-                    draw(current, current.stillProgram, GL_TEXTURE_2D, input, identity, selected, minOf(width, height), left, top, seed)
+                    draw(current, current.stillProgram, GL_TEXTURE_2D, input, identity, selected, minOf(width, height), left, top, seed, field=field)
                     bytes.clear()
                     glReadPixels(0, 0, tileWidth, tileHeight, GL_RGBA, GL_UNSIGNED_BYTE, bytes)
                     check(glGetError() == GL_NO_ERROR) { "成片颜色处理失败" }
@@ -372,7 +390,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
     }
 
     private fun draw(current: Gpu, program: Int, target: Int, image: Int, matrix: FloatArray, selected: FilmRender,
-        shortSide: Int, left: Int = 0, top: Int = 0, seed: Int = 0, raw: Boolean = false) {
+        shortSide: Int, left: Int = 0, top: Int = 0, seed: Int = 0, raw: Boolean = false, field: LabSpace? = null) {
         glUseProgram(program)
         glActiveTexture(GL_TEXTURE2)
         glBindTexture(GL_TEXTURE_2D, current.grainTexture)
@@ -402,7 +420,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
             (grain.size * shortSide / 1080f).coerceAtLeast(.20f))
         glUniform2f(glGetUniformLocation(program,"grainProfile"),grain.clump,grain.chromatic)
         glUniform2f(glGetUniformLocation(program, "grainOrigin"), left.toFloat(), top.toFloat())
-        glUniform1ui(glGetUniformLocation(program, "grainSeed"), seed)
+        labUniforms.bind(program,selected,seed,field)
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
     }
 
@@ -513,6 +531,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                 uint mixBits(uint word) {
                     word^=word>>16u;word*=0x7feb352du;word^=word>>15u;word*=0x846ca68bu;return word^(word>>16u);
                 }
+                $labShader
                 uint siteBits(ivec2 cell,uint salt) {
                     return mixBits(uint(cell.x)*0x9e3779b9u ^ uint(cell.y)*0x85ebca6bu ^ salt ^ grainSeed);
                 }
@@ -542,19 +561,24 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                     float edge = float(textureSize(lutImage, 0).x);
                     vec3 coord = (clamp(incoming, 0., 1.)*(edge-1.)+.5)/edge;
                     vec3 color = mix(incoming, texture(lutImage, coord).rgb, lookStrength);
+                    if(markCount>0) color=develop(color,(labSpace*vec3(gl_FragCoord.xy+grainOrigin,1.)).xy);
                     if(grain.x<=0.){pixel=vec4(color,1.);return;}
                     // Image-wide continuous coordinates: no repeating bitmap, no tile seams.
-                    vec2 p=mat2(.957826,.287348,-.287348,.957826)*(gl_FragCoord.xy+grainOrigin)/grain.y;
+                    vec2 p=mat2(.957826,.287348,-.287348,.957826)*(gl_FragCoord.xy+grainOrigin)/(grain.y*grainScale);
                     float tone=dot(color,vec3(.2126,.7152,.0722));
                     int row=int(round(clamp(tone,0.,1.)*255.));
                     float rate=.25+7.75*float(row)/255.;
-                    float clump=grainProfile.x*.32;
-                    float sharedGrain=(dyeCloud(p,0x68bc21ebu,row,rate)+clump*dyeCloud(p*.58+vec2(13.7,51.2),0x92b5a31du,row,rate))/sqrt(1.+clump*clump);
+                    // Fine dye grains cluster around a coarser silver density field.
+                    float cluster=dyeCloud(p*.3125+vec2(13.7,51.2),0x92b5a31du,row,rate);
+                    float clump=.12+grainProfile.x*.52;
+                    float fine=dyeCloud(p,0x68bc21ebu,row,rate);
+                    float sharedGrain=(fine*clamp(1.+.18*cluster,.55,1.52)+clump*cluster)/sqrt(1.0324+clump*clump);
                     vec3 layers=vec3(poissonSite(ivec2(floor(p)),0x1234abe1u,row,rate),
                         poissonSite(ivec2(floor(p)),0x79a8bd31u,row,rate),poissonSite(ivec2(floor(p)),0x6ac69a47u,row,rate));
-                    float chroma=grainProfile.y;
+                    float chroma=grainProfile.y*.70;
                     vec3 fluctuation=mix(vec3(sharedGrain),layers,chroma)/sqrt((1.-chroma)*(1.-chroma)+chroma*chroma);
-                    float sigma=grain.x*sqrt(min(grain.y,1.));
+                    float envelope=(.68+.46*smoothstep(.01,.26,tone))*(1.-.41*smoothstep(.52,.98,tone));
+                    float sigma=grain.x*envelope*sqrt(min(grain.y*grainScale,1.));
                     vec3 positive=clamp(color,vec3(.0001),vec3(.9999));
                     // Dye-density fluctuation is scanned back through a bounded response.
                     // The curvature correction keeps mean brightness stable as ISO changes.

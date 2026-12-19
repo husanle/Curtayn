@@ -36,7 +36,7 @@ internal data class CaptureCapabilities(val ordinary: List<Size>, val maximum: L
 
 internal class HighResolutionCaptureException(message: String,cause: Throwable?=null): IllegalStateException(message,cause)
 
-internal data class CaptureSource(val bytes: ByteArray, val rotation: Int, val metadata: Map<String,String> = emptyMap())
+internal data class CaptureSource(val bytes: ByteArray, val rotation: Int, val metadata: Map<String,String> = emptyMap(), val optics: LensReading? = null)
 internal interface CaptureBackend {
     fun capture(path: CameraPath,target: CaptureTarget,rotation: Int,evIndex: Int,zoom: Float,
         onExposed: () -> Unit,onDone: (Result<CaptureSource>) -> Unit): java.io.Closeable

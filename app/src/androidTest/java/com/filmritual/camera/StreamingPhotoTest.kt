@@ -124,6 +124,44 @@ class StreamingPhotoTest {
             assertTrue(deviations.last()>deviations.first()*3.5)
         }finally{renderer.close()}
     }
+    @Test fun presetsCropOnceAtNativeScaleAndLeaveTheOriginalViewIntact() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = Bitmap.createBitmap(1400, 1000, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(source)
+        val paint = Paint().apply { color = Color.WHITE }
+        canvas.drawColor(Color.BLACK)
+        // The size of this asymmetric mark must not change in either crop.
+        canvas.drawRect(700f, 450f, 800f, 550f, paint)
+        val bytes = ByteArrayOutputStream().apply { source.compress(Bitmap.CompressFormat.JPEG, 100, this) }.toByteArray()
+        source.recycle()
+        val renderer = LutRenderer({ Cube.fromLook(FilmLook(1f, 1f, 0f, 0f, 0f)) }, { _, e -> throw AssertionError(e) }, {})
+        try {
+            for (rotation in listOf(0, 90, 180, 270)) for (mm in listOf(35, 50, 24)) {
+                val look = FilmRender(Film.EKTAR, 100, grainAmount = 0f)
+                val file = File.createTempFile("lens-frame-", ".jpg", context.cacheDir)
+                val latch = CountDownLatch(1)
+                var outcome: Result<EncodedPhoto>? = null
+                renderer.renderToFile(bytes, PhotoTransform(rotation), look, null, null, file, 24.0/mm) {
+                    outcome = it
+                    latch.countDown()
+                }
+                assertTrue(latch.await(30, TimeUnit.SECONDS))
+                outcome!!.getOrThrow()
+                val output = BitmapFactory.decodeFile(file.path)
+                try {
+                    val w = if (rotation % 180 == 0) 1400 else 1000
+                    val h = if (rotation % 180 == 0) 1000 else 1400
+                    assertEquals(Math.round(w * 24f / mm), output.width)
+                    assertEquals(Math.round(h * 24f / mm), output.height)
+                    val count = if (rotation % 180 == 0)
+                        (0 until output.width).count { Color.red(output.getPixel(it, output.height / 2)) > 128 }
+                    else (0 until output.height).count { Color.red(output.getPixel(output.width / 2, it)) > 128 }
+                    assertEquals(100, count)
+                } finally { output.recycle(); file.delete() }
+            }
+        } finally { renderer.close() }
+    }
+
     @Test fun filmEdgesAndInstantPaperMatchTheExistingPhotoPlacement() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val source=Bitmap.createBitmap(800,600,Bitmap.Config.ARGB_8888)

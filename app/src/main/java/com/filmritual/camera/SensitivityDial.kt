@@ -28,6 +28,20 @@ import kotlin.math.*
 internal fun isoDialAngle(iso: Int): Float=(log2(iso.coerceIn(25,3200)/100f)*40f)
 internal fun closestDialIso(stops: Float): Int=isoStops.minBy { abs(log2(it/100f)-stops) }
 
+// Pick one axis at touch slop. Crossing the centre must not reverse or jump by 180 degrees.
+private enum class IsoMotion { ARC, HORIZONTAL, VERTICAL }
+
+private fun isoMotion(origin: Offset, delta: Offset, center: Offset, width: Float): IsoMotion {
+    val r = origin - center
+    val tangent = abs(r.x * delta.y - r.y * delta.x)
+    val radial = abs(r.x * delta.x + r.y * delta.y)
+    return when {
+        r.getDistance() >= .24f * width && tangent > radial -> IsoMotion.ARC
+        abs(delta.x) >= abs(delta.y) -> IsoMotion.HORIZONTAL
+        else -> IsoMotion.VERTICAL
+    }
+}
+
 @Composable
 internal fun SensitivityDial(iso: Int,style: DialStyle,enabled: Boolean,onIso: (Int)->Unit,openStops: ()->Unit,modifier: Modifier=Modifier) {
     val context=LocalContext.current
@@ -48,20 +62,38 @@ internal fun SensitivityDial(iso: Int,style: DialStyle,enabled: Boolean,onIso: (
             val down=awaitFirstDown();val centre=Offset(size.width/2f,size.height/2f)
             if((down.position-centre).getDistance()>size.width*.5f)return@awaitEachGesture
             down.consume()
-            var start=log2(current/100f);var travel=0f;var previous=down.position;var dragging=false
-            while(true) {
-                val next=awaitPointerEvent().changes.firstOrNull{it.id==down.id} ?: break
-                if(next.isConsumed)break
-                if(!next.pressed){if(!dragging)open();next.consume();break}
-                travel+=dialArcDelta(previous,next.position,centre,size.width.toFloat());previous=next.position
-                if((next.position-down.position).getDistance()>viewConfiguration.touchSlop)dragging=true
-                if(dragging) {
-                    val wanted=start+travel/40f
-                    val value=closestDialIso(wanted.coerceIn(-2f,5f))
-                    if(value!=current)changed(value)
-                    if(wanted !in -2f..5f){start=log2(value/100f);travel=0f}
+            val width = size.width.toFloat()
+            var motion: IsoMotion? = null
+            var previous = down.position
+            var last = current
+            var stops = log2(last / 100f)
+            while (true) {
+                val next = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                if (next.isConsumed) break
+                if (!next.pressed) {
+                    if (motion == null) open()
+                    next.consume()
+                    break
                 }
                 next.consume()
+                val distance = next.position - down.position
+                if (motion == null) {
+                    if (distance.getDistance() <= viewConfiguration.touchSlop) continue
+                    motion = isoMotion(down.position, distance, centre, width)
+                }
+                val delta = next.position - previous
+                val step = when (motion) {
+                    IsoMotion.HORIZONTAL -> delta.x * 4f / width
+                    IsoMotion.VERTICAL -> -delta.y * 4f / width
+                    IsoMotion.ARC -> dialArcDelta(previous, next.position, centre, width) / 40f
+                }
+                previous = next.position
+                stops = (stops + step).coerceIn(-2f, 5f)
+                val value = closestDialIso(stops)
+                if (value != last) {
+                    last = value
+                    changed(value)
+                }
             }
         }
     }) {
