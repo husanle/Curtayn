@@ -62,6 +62,8 @@ class CameraPipeline(
     private val scannedJpegSizes = mutableMapOf<Pair<String, String?>, Set<Size>>()
     private var state = CameraState()
     private var paths = emptyMap<Int, List<CameraPath>>()
+    private var logicalOnlyIds = emptySet<String>()
+    private val xiaomiRear get() = useXiaomiLensRouting(android.os.Build.MANUFACTURER, android.os.Build.BRAND, frontCamera)
     private var active: CameraPath? = null
     private var starting = false
     private var closed = false
@@ -346,12 +348,24 @@ class CameraPipeline(
                 }
             }
         }
-        paths = lensPaths(candidates)
+        val extraTargets = if (xiaomiRear && primary != null) {
+            val range = runCatching { logical[primary]?.zoomState?.value }.getOrNull()
+            val extra = (rearIds - logical.keys).mapNotNull { id ->
+                // A physical-only path already has its own output on its parent.
+                if (candidates.any { it.physical == id }) return@mapNotNull null
+                runCatching { toPath(manager.getCameraCharacteristics(id), id, null) }.getOrNull()
+            }
+            xiaomiTeleTargets(fallbackPrimary, candidates, extra, range?.minZoomRatio, range?.maxZoomRatio)
+                .also { report += "Xiaomi rear: Camera2-only tele candidates=${it.map { lens -> lens.parent }} zoom=${range?.minZoomRatio}..${range?.maxZoomRatio}" }
+        } else emptyList()
+        logicalOnlyIds = extraTargets.map { it.parent }.toSet()
+        val catalog = candidates + extraTargets
+        paths = lensPaths(catalog)
         mainLens = fallbackPrimary?.let { primaryPath ->
             paths.entries.firstOrNull { primaryPath in it.value }?.key
         }
         report += moduleDetails.values
-        report += candidates.map { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
+        report += catalog.map { "logical=${it.parent} physical=${it.physical ?: "auto"} eq=${"%.1f".format(Locale.US, it.equivalent)}mm focal=${it.focal}mm" }
         diagnosticCatalog = report.joinToString("\n")
         val switchable = runCatching { source.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) && source.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false)
         show(state.copy(diagnostics = diagnosticCatalog, canSwitchCamera = switchable,
@@ -433,13 +447,20 @@ class CameraPipeline(
         // A failed attempt does not erase real hardware from the catalogue. Explicit taps retry it.
         if (!force && !recovering && equiv in unavailable) { unavailable = unavailable - equiv; updateAvailable() }
         val isTele = state.isTelephoto(equiv)
-        val candidates = (if (recovering) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else
-            cameraRoutes(paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty(),
-                fallbackPrimary, equiv in zoomFocals() && equiv != mainLens,
-                compatibleZoom || (!isTele && preferAutomaticLogicalRoute(android.os.Build.MANUFACTURER))))
+        val targets = paths[equiv].orEmpty().takeUnless { equiv in unavailable }.orEmpty()
+        val logicalAvailable = !recovering && equiv != mainLens && equiv in zoomFocals()
+        val candidates = when {
+            recovering -> listOfNotNull(fallbackPrimary?.let { CameraRoute(it) })
+            xiaomiRear && isTele -> xiaomiTeleRoutes(targets, fallbackPrimary, logicalAvailable, logicalOnlyIds, compatibleZoom)
+            else -> cameraRoutes(targets, fallbackPrimary, logicalAvailable,
+                compatibleZoom || (!isTele && preferAutomaticLogicalRoute(android.os.Build.MANUFACTURER)))
+        }
             .ifEmpty { if (equiv == 0 || equiv == mainLens) listOfNotNull(fallbackPrimary?.let { CameraRoute(it) }) else emptyList() }
 
-        if (candidates.isEmpty()) return
+        if (candidates.isEmpty()) {
+            if (targets.any { it.parent in logicalOnlyIds }) recoverPrimary("未确认目标镜头，已返回主摄", equiv)
+            return
+        }
         setFraming(next)
         zoomWait?.cancel(); zoomWait = null
         switchTimeout?.let(handler::removeCallbacks)

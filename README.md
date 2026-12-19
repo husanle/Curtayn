@@ -2,6 +2,14 @@
 
 **[下载 Duo.25 安卓安装包](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-0.4.0-duo.25.apk)**　·　[下载 29 秒竖屏演示视频](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-25.mp4)　·　[SHA-256 校验文件](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-0.4.0-duo.25.apk.sha256)
 
+### 12 月 19 日更新 · 小米长焦兼容性
+
+小米、Redmi 和 POCO 手机可以直接在拍摄页选择远摄。Duo 会检查系统公开但 CameraX 遗漏的长焦镜头，尝试切换，并根据实际镜头 ID 或光学焦距核对结果。若无法确认目标镜头，应用会退回主摄，可在「关于 → 镜头诊断」中重新检测。
+
+本次沿用 Duo.25 的包名、签名和版本号。已经安装早期 Duo.25 的用户请重新下载上方 APK 覆盖安装，无需卸载。更新后安装包的 SHA-256 以 `050d3ef4f9f9` 开头。
+
+不同机型和系统版本开放的镜头可能不同。本次已完成自动化测试和模拟器覆盖安装验证，小米真机长焦效果仍待验证。
+
 ## 出门拍照，你会带一卷胶片、一盒相纸，还是一张存储卡？
 
 打开 Curtayn Duo，先选今天想用的记录介质。三种选择，连按下快门前的动作都不一样。
