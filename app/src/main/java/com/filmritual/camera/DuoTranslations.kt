@@ -1,6 +1,10 @@
 package com.filmritual.camera
 
 internal val duoTranslations = mapOf(
+    "Curtayn Duo 小米版" to "Curtayn Duo Xiaomi",
+    "小米镜头兼容测试" to "Xiaomi lens compatibility",
+    "包名 org.codeaurora.snapcam。实际可用镜头取决于机型和系统版本。可在下方「镜头诊断」中重新检测。" to "Package org.codeaurora.snapcam. Available lenses depend on your phone and OS. Rescan in Lens diagnostics below.",
+    "胶片需过片；拍立得与 SD 卡可直接拍摄。照片保存到 Pictures/Curtayn Duo Xiaomi。" to "Wind before shooting film. Instant and SD cameras shoot directly. Photos save to Pictures/Curtayn Duo Xiaomi.",
     "彩色 SD 卡" to "Color SD card",
     "胶片" to "Film", "拍立得" to "Instant", "SD 卡" to "SD card", "介质" to "Media",
     "装一卷，过片，再按快门" to "Load a roll. Wind. Release the shutter.",

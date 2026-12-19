@@ -2,6 +2,10 @@
 
 **[下载 Duo.25 安卓安装包](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-0.4.0-duo.25.apk)**　·　[下载 29 秒竖屏演示视频](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-25.mp4)　·　[SHA-256 校验文件](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-0.4.0-duo.25.apk.sha256)
 
+**[小米特别版 · 安装说明与下载](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.25-xiaomi.1)**　小米、Redmi 和 POCO 用户遇到长焦缺失时可与标准版并装对照。特别版使用 `org.codeaurora.snapcam`，会覆盖同签名的 K80 测试包，也可能与同包名的相机应用冲突。不同机型的效果仍待实测。
+
+默认构建标准版。小米版使用 `gradlew.bat -PxiaomiCompat=true :app:assembleRelease`，输出的 APK 需自行签名。小米版的照片目录为 `Pictures/Curtayn Duo Xiaomi`。
+
 ### 12 月 19 日更新 · 小米长焦兼容性
 
 小米、Redmi 和 POCO 手机可以直接在拍摄页选择远摄。Duo 会检查系统公开但 CameraX 遗漏的长焦镜头，尝试切换，并根据实际镜头 ID 或光学焦距核对结果。若无法确认目标镜头，应用会退回主摄，可在「关于 → 镜头诊断」中重新检测。

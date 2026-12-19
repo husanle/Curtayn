@@ -3,17 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.2.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.21"
 }
+// Opt in at build time. Normal Duo builds retain their original Android identity.
+val xiaomiCompat = providers.gradleProperty("xiaomiCompat").orNull == "true"
 android {
     namespace = "com.filmritual.camera"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
     defaultConfig {
-        applicationId = "com.filmritual.camera.duo"
+        applicationId = if (xiaomiCompat) "org.codeaurora.snapcam" else "com.filmritual.camera.duo"
+        resValue("string", "launcher_name", if (xiaomiCompat) "Curtayn Duo 小米版" else "Curtayn Duo")
         minSdk = 30
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 38
-        versionName = "0.4.0-duo.25"
+        versionCode = if (xiaomiCompat) 39 else 38
+        versionName = if (xiaomiCompat) "0.4.0-duo.25-xiaomi.1" else "0.4.0-duo.25"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
     }

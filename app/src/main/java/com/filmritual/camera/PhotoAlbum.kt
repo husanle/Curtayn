@@ -49,9 +49,11 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal data class AlbumPhoto(val uri: Uri, val name: String)
+internal val Context.isDuoXiaomi get() = packageName.removeSuffix(".dev") == "org.codeaurora.snapcam"
 internal fun curtaynPhotoDirectory(context: Context): String = when (context.packageName.removeSuffix(".dev")) {
     "com.filmritual.camera.duo" -> "Pictures/Curtayn Duo"
-    "com.filmritual.camera.cube", "org.codeaurora.snapcam" -> "Pictures/Curtayn CUBE"
+    "org.codeaurora.snapcam" -> "Pictures/Curtayn Duo Xiaomi"
+    "com.filmritual.camera.cube" -> "Pictures/Curtayn CUBE"
     else -> "Pictures/过片"
 }
 

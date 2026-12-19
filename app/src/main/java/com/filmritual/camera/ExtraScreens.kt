@@ -100,12 +100,15 @@ internal fun InfoDialog(app: MainActivity, dismiss: () -> Unit) {
     val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0.3.9" }
     Dialog(dismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 700.dp).clip(shape).background(deck).padding(18.dp)) {
-            FilmText("Curtayn Duo", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = paper)
+            FilmText(app.getString(R.string.launcher_name), fontSize = if (app.isDuoXiaomi) 20.sp else 25.sp, fontWeight = FontWeight.Bold, color = paper)
             FilmText("v$version · Android ${android.os.Build.VERSION.RELEASE}", color = brass, fontSize = 12.sp)
             FilmText("先选记录介质，再拿起相机。", color = muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
             HorizontalDivider(color = line)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                InfoSection("使用说明", "胶片需过片；拍立得与 SD 卡可直接拍摄。照片保存到 Pictures/Curtayn Duo。")
+                if (app.isDuoXiaomi) {
+                    InfoSection("小米镜头兼容测试", "包名 org.codeaurora.snapcam。实际可用镜头取决于机型和系统版本。可在下方「镜头诊断」中重新检测。")
+                }
+                InfoSection("使用说明", "胶片需过片；拍立得与 SD 卡可直接拍摄。照片保存到 ${curtaynPhotoDirectory(app)}。")
                 InfoSection("本地 CUBE", "支持 CUBE 多选、文件夹和 ZIP。LUT 在本机解析，Log 或专用基底需另行适配。卸载会清除导入库，请保留原文件。")
                 FilmText("胶卷素材保留原有真实参考；数码与即显控制区为独立生成的参考外观。", color = muted, fontSize = 12.sp)
                 FilmText("机型为独立重绘参考外观，快门声为合成设计。", color = muted, fontSize = 12.sp)
