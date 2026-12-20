@@ -2,16 +2,17 @@
 
 ## 衍生版本下载 / Download editions
 
-| 版本 | 适合的用途 | APK 下载 | Release |
+| 版本 | 怎么选 | APK 下载 | 更新说明与校验文件 |
 | --- | --- | --- | --- |
-| **Curtayn Duo 0.4.0-duo.26** | 胶片、拍立得、SD＋CF 数码相机三条路线，内置预设与自选 CUBE | **[下载 Duo APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.26/Curtayn-Duo-0.4.0-duo.26.apk)** | [Duo Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.26) |
-| **Curtayn CUBE 0.3.10-cube.19** | 经典胶片界面，自选 CUBE 与预设管理 | **[下载 CUBE APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.19/Curtayn-CUBE-0.3.10-cube.19.apk)** | [CUBE Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.19) |
+| **Duo.28** | 胶片、拍立得、SD＋CF 数码相机与影像暗房 | **[下载 Duo APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.28/Curtayn-Duo-0.4.0-duo.28.apk)** | [Duo Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.28) |
+| **CUBE.21** | 经典胶片界面与自选 CUBE 预设 | **[下载 CUBE APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.21/Curtayn-CUBE-0.3.10-cube.21.apk)** | [CUBE Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.21) |
+| Duo.28 小米特别版 | 小米、Redmi、POCO 使用标准版缺少长焦时试用 | [下载小米版 APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.28-xiaomi.2/Curtayn-Duo-Xiaomi-0.4.0-duo.28-xiaomi.2.apk) | [Xiaomi.2 Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.28-xiaomi.2) |
 
-均支持 **Android 11 及以上**，可与原版独立安装。相同路线可覆盖升级；Release 的 **Assets** 中同时提供 APK 和 SHA-256 校验文件。`Source code` 为源码压缩包。
+支持 **Android 11 及以上**。请优先选 Duo 或 CUBE 标准版，同一版本路线可以覆盖升级。手机安装请选择 `.apk`，校验文件在各自 Release 的 **Assets** 中。
 
-**Duo.26 和 CUBE.19** 同步了胶片 ISO 拨盘和设置。转动外圈、滑动盘心或点数字选档，也可以在「设置 → ISO」和「设置 → 成片」中调整。ISO 改变模拟颗粒的粗细与密度，画面亮度请用曝光补偿调整。
+**本次更新**　取景区更大，底部组件更紧凑。自动模式优先尝试同一镜头开放的更高分辨率。胶片模式下可到「设置 → 成片」核对镜头上限和最近成片尺寸。相册支持轻点隐藏工具栏、双击放大和按需读取原图细节。
 
-Redmi K80 可另选 [独立兼容测试 T2 Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-k80.2)（[下载 K80 T2 APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-k80.2/Curtayn-CUBE-K80-Test-0.3.10-k80.2.apk)）。它使用特殊包名，与正常版的数据独立；不保证当前固件开放超广角。若同包名已被其他相机占用，请保留已有相机。
+**小米特别版** 可以与 Duo 标准版并装。它使用 `org.codeaurora.snapcam`，会覆盖同签名的旧 K80 测试包。如果其他相机占用了这个包名，请保留已有应用并使用标准版。不同机型与固件开放的镜头和分辨率有所不同，无法保证调用全部镜头或传感器标称像素。
 
 ---
 
