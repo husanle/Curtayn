@@ -175,8 +175,10 @@ internal fun MechanicalDeck(app: MainActivity, textures: BodyTextures?, openStop
         MechanicalShutter(app, enabled && !app.deleteCubeBusy && phase == Phase.ARMED,
             Modifier.offset(maxWidth * layout.shutterX - releaseWidth / 2, maxWidth * layout.shutterY - releaseWidth / 2)
                 .size(releaseWidth))
-        // Preserve the original A/M button and the original ISO/shutter/lever coordinates.
-        Box(Modifier.offset((maxWidth - 76.dp) / 2, maxWidth / layout.originalAspect - 68.dp)) { AdvanceModeButton(app) }
+        // Keep the A/M switch below the ISO dial, outside the winding arc.
+        val modeScale = (maxWidth / 400.dp).coerceAtMost(1f)
+        Box(Modifier.offset(maxWidth * layout.modeX - 38.dp * modeScale,
+            maxWidth * layout.modeY - 32.dp * modeScale)) { AdvanceModeButton(app, modeScale) }
         val exposureSize = maxWidth * layout.exposureDiameter
         MountedExposureDial(app, Modifier.offset(maxWidth * layout.exposureX - exposureSize / 2,
             maxWidth * layout.exposureY - exposureSize / 2).size(exposureSize))

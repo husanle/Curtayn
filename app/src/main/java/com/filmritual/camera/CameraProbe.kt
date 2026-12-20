@@ -42,7 +42,9 @@ internal fun cameraProbeResult(camera: CameraState): CameraProbeResult {
 internal fun cameraShortReport(camera: CameraState, packageName: String): String =
     "Curtayn：${cameraProbeResult(camera).title}；后摄=${camera.visibility.rearIds.size}；" +
         "可选视角=${camera.available.size}；Camera2=${camera.visibility.publicIds.sorted().joinToString().ifBlank { "无" }}；" +
-        "physical=${camera.visibility.physicalIds.sorted().joinToString().ifBlank { "无" }}；包名=$packageName"
+        "physical=${camera.visibility.physicalIds.sorted().joinToString().ifBlank { "无" }}；包名=$packageName" +
+        (camera.maximumSize?.let { "；当前上限=$it" } ?: "") +
+        camera.lastSavedSize?.let { "；上次成片=$it" }.orEmpty()
 
 internal fun cameraFullReport(context: Context, camera: CameraState, compatibleZoom: Boolean): String =
     context.getString(R.string.app_name) + " " + context.packageManager.getPackageInfo(context.packageName, 0).versionName + "\n" +
@@ -51,6 +53,7 @@ internal fun cameraFullReport(context: Context, camera: CameraState, compatibleZ
         "preferredMode=${if (compatibleZoom) "logical" else "direct"} ready=${camera.ready} switching=${camera.switching}\n" +
         "current=${camera.current} available=${camera.available.sorted()} main=${camera.visibility.mainFocal} views=${camera.lensEquivalents}\n" +
         "framingMm=${camera.framingMm ?: "native"} nativeFraction=${camera.cropFraction} unavailable=${camera.cropOffers}\n" +
+        "maximum=${camera.maximumSize} mode=${camera.maximumMode} lastCapture=${camera.lastCaptureSummary}\n" +
         camera.diagnostics + "\n\nA discovered candidate is not proof that its preview or JPEG uses the intended sensor. " +
         "Please compare the actual field of view. No photos or location data are included."
 

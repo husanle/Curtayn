@@ -20,6 +20,10 @@ class MechanicalLayoutTest {
             val dialRight = layout.dialX + layout.dialDiameter / 2
             val buttonRadius = layout.shutterDiameter / 2
             assertTrue(label, layout.shutterX - buttonRadius - dialRight >= .025f)
+            assertTrue(label, layout.exposureY + layout.exposureDiameter / 2 < 1 / layout.aspect)
+            assertTrue(label, layout.modeY + .08f < 1 / layout.aspect)
+            assertFalse(label, layout.canStartWinding(layout.modeX, layout.modeY))
+            assertFalse(label, layout.canStartWinding(layout.exposureX, layout.exposureY))
             assertTrue(label, layout.shutterY > buttonRadius && layout.shutterY + buttonRadius < 1 / layout.aspect)
             assertFalse(label, layout.canStartWinding(dialRight - .005f, layout.dialY))
             assertTrue(label, layout.canStartWinding(layout.pivotX, layout.pivotY + .09f))

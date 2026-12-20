@@ -5,6 +5,10 @@ import kotlin.math.abs
 internal fun useXiaomiLensRouting(manufacturer: String, brand: String, front: Boolean): Boolean =
     !front && listOf(manufacturer, brand).any { it.trim().lowercase() in setOf("xiaomi", "redmi", "poco") }
 
+internal fun checkExtraRearIds(manufacturer: String, brand: String, front: Boolean): Boolean =
+    useXiaomiLensRouting(manufacturer, brand, front) ||
+        (!front && listOf(manufacturer, brand).any { it.trim().lowercase() in setOf("vivo", "iqoo", "oppo", "oneplus", "realme") })
+
 /**
  * CameraX can omit a public Camera2 rear ID. It cannot bind that ID directly,
  * but the primary logical camera may still select it. Only retain distinct,

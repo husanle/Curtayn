@@ -217,8 +217,8 @@ internal fun DirectShootingDeck(app: MainActivity) {
     if (app.medium == RecordingMedium.INSTANT) { InstantShootingDeck(app); return }
     var settings by remember { mutableStateOf(false) }
     val instant = app.medium == RecordingMedium.INSTANT
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp).clip(shape).background(deck)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(deck)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clip(shape).clickable(enabled = !app.busy, role = Role.Button) {
                 if (instant) app.inspectFilm(app.activeFilm) else app.showDigitalPicker(true)
             }.padding(vertical = 7.dp)) {
@@ -227,15 +227,12 @@ internal fun DirectShootingDeck(app: MainActivity) {
                 (app.notice ?: if (app.busy) "正在保存…" else null)?.let { FilmText(it, color = muted, fontSize = 10.sp) }
             }
             if (!app.camera.hasLensRow) LensBar(app)
+            FilmText("SD · ${app.directFrames}", color = brass, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 5.dp))
             GalleryButton(app::openLast, enabled = !app.busy)
         }
         if (app.camera.hasLensRow) LensBar(app)
         HardwarePlate(app) { settings = true }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            FilmText(if (instant) "即显" else "SD", color = brass, fontFamily = mono, fontSize = 10.sp)
 
-            FilmText((if (instant) app.instantFrames else app.directFrames).toString(), color = muted, fontFamily = mono, fontSize = 10.sp)
-        }
     }
     if (settings) androidx.compose.runtime.CompositionLocalProvider(LocalSettings provides true) { DirectSettingsDialog(app) { settings = false } }
 }
@@ -378,6 +375,7 @@ internal fun DirectSettingsDialog(app: MainActivity, dismiss: () -> Unit) {
     Dialog(dismiss) {
         Column(Modifier.fillMaxWidth().heightIn(max = 650.dp).clip(shape).background(deck).padding(18.dp).verticalScroll(rememberScrollState())) {
             FilmText("风格设置", color = paper, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            PhotoResolutionInfo(app)
             if (app.medium == RecordingMedium.SD) {
                 FilmText("风格强度", color = muted, modifier = Modifier.padding(top = 12.dp))
                 Slider(app.digitalStrength, app::changeDigitalStrength, valueRange = 0f..1f, enabled = !app.busy)

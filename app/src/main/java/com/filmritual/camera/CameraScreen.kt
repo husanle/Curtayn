@@ -88,8 +88,8 @@ fun CameraScreen(app: MainActivity) {
     CurtaynTheme(colorScheme = scheme) {
         Box(Modifier.fillMaxSize().background(ink)) {
             CameraBody(app.bodyFinish, textures, Modifier.matchParentSize())
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 4.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 3.dp, end = 3.dp, top = 5.dp, bottom = 6.dp),
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 1.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.curtayn_emblem), null,
                         Modifier.size(34.dp).clip(shape).background(colorResource(R.color.curtayn_steel_background)))
@@ -130,7 +130,7 @@ private fun AdaptiveCameraWorkspace(app: MainActivity, textures: BodyTextures?, 
         val availableHeight = maxHeight
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Viewfinder(app, textures, Modifier.weight(1f).fillMaxWidth())
-            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = availableHeight * .66f)
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = availableHeight * if (app.picker != null || app.digitalPicker) .66f else .56f)
                 .verticalScroll(rememberScrollState()).testTag("controls-scroll")) {
                 Box(Modifier.fillMaxWidth().testTag("shooting-controls")) {
                     when {
@@ -157,11 +157,11 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
         val instant = app.medium == RecordingMedium.INSTANT
         val format = app.instantCamera.format
         val aspect = if (instant) format.imageAspect else .75f
-        val opening = minOf(maxWidth - 4.dp, (maxHeight - 4.dp) * aspect)
-        val lip = 2.dp
-        val topLip = 2.dp
-        val rightLip = 2.dp
-        val bottomLip = 2.dp
+        val opening = minOf(maxWidth - 2.dp, (maxHeight - 2.dp) * aspect)
+        val lip = 1.dp
+        val topLip = lip
+        val rightLip = lip
+        val bottomLip = lip
         val glass = RoundedCornerShape(5.dp)
         if (opening > 0.dp) {
             val bezel = Modifier.viewfinderBezel(app.bodyFinish, textures)
@@ -189,7 +189,6 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                     }
                     if (app.horizonEnabled) HorizonOverlay(app.horizon, Modifier.matchParentSize())
                     Box(Modifier.align(Alignment.BottomStart).padding(4.dp)) { HorizonToggle(app) }
-                    Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = .74f), glass))
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Badge(when (app.medium) { RecordingMedium.FILM -> app.finder.style; RecordingMedium.INSTANT -> app.instantCamera.format.title; RecordingMedium.SD -> app.digitalCamera.title })
                         Badge(app.camera.finderLensText(app::text))
@@ -312,7 +311,7 @@ internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> U
     controls.addAll(mainIndex + 1, frames)
     if (controls.isEmpty()) return
     val fullRow = camera.hasLensRow
-    val strip = if (fullRow) Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp) else Modifier
+    val strip = if (fullRow) Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 1.dp) else Modifier
     BoxWithConstraints(strip) {
         val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
         val slot = (maxWidth.value + 3f) / controls.size - 3f
@@ -391,8 +390,8 @@ internal fun LensBar(camera: CameraState, enabled: Boolean, onSelect: (Int) -> U
 private fun ShootingDeck(app: MainActivity, textures: BodyTextures?) {
     val canShoot = app.roll.phase == Phase.ARMED && app.camera.ready
     var isoDialog by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 6.dp).clip(shape).background(deck).border(1.dp, line, shape)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(deck)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             val film = app.roll.film
             Box(Modifier.size(40.dp).clip(shape).clickable(enabled = app.roll.phase != Phase.CAPTURING,
                 role = Role.Button, onClickLabel = app.text("选胶卷")) { app.inspectFilm(film) }) {
@@ -621,13 +620,7 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         }
                     }
                     4 -> {
-                        (app.camera.maximumSize ?: app.camera.stillSize)?.let { size ->
-                            FilmText("当前开放最大尺寸  ${maxOf(size.width, size.height)} × ${minOf(size.width, size.height)}",
-                                color = paper, fontSize = 13.sp)
-                        }
-                        app.saved?.let { last ->
-                            FilmText("最近成片  ${last.width} × ${last.height}", color = muted, fontSize = 12.sp)
-                        }
+                        PhotoResolutionInfo(app)
                         FilmIsoSettings(app)
                         DevelopControls(app)
                         FilmGrainSettings(app)
@@ -696,4 +689,23 @@ internal fun Control(label: String, click: () -> Unit, selected: Boolean = false
 @Composable
 private fun Engraving(label: String, color: Color, font: Int) {
     FilmText(label, color = color, fontFamily = mono, fontSize = font.sp, letterSpacing = .15.sp, lineHeight = (font + 2).sp)
+}
+
+@Composable
+internal fun PhotoResolutionInfo(app: MainActivity) {
+    val zh = app.uiLanguage == UiLanguage.ZH
+    fun dimensions(w: Int, h: Int) = "$w × $h  ·  " + String.format(java.util.Locale.US, "%.1f MP", w.toLong() * h / 1e6)
+    (app.camera.maximumSize ?: app.camera.stillSize)?.let { size ->
+        FilmText((if (zh) "镜头开放上限  " else "Lens maximum  ") + dimensions(size.width, size.height),
+            color = paper, fontSize = 13.sp)
+        if (app.camera.cropFraction < 1.0) {
+            val area = nativeWindow(size.width, size.height, app.camera.cropFraction)
+            FilmText((if (zh) "焦段裁切后  " else "After crop  ") + dimensions(area.width, area.height),
+                color = brass, fontSize = 12.sp)
+        }
+    }
+    app.saved?.let { last ->
+        FilmText((if (zh) "最近成片  " else "Last photo  ") + dimensions(last.width, last.height),
+            color = muted, fontSize = 12.sp)
+    }
 }

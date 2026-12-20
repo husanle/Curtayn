@@ -16,15 +16,15 @@ internal class MechanicalLayout(advance: Advance, shutter: Shutter) {
         Advance.PENTAX -> Mount(.480f, .160f, .555f, .106f)
         Advance.AGFA -> Mount(.550f, .155f)
     }
-    val aspect = 1.4f
-    val dialDiameter = .35f
-    val dialX = .19f
-    val dialY = .270f
-    val pivotX = .862f
-    val pivotY = mount.axisY
-    val leverWidth = mount.width
+    val aspect = 2.10f
+    val dialDiameter = .30f
+    val dialX = .18f
+    val dialY = .167f
+    val pivotX = .81f
+    val pivotY = mount.axisY * .72f + .012f
+    val leverWidth = mount.width * .71f
     val coaxial = advance.coaxialShutter
-    val shutterX = if (coaxial) pivotX else mount.releaseX
+    val shutterX = if (coaxial) pivotX else mount.releaseX - .034f
     val shutterY = if (coaxial) pivotY else mount.releaseY
     val shutterDiameter = when {
         advance == Advance.AGFA -> .142f
@@ -33,15 +33,17 @@ internal class MechanicalLayout(advance: Advance, shutter: Shutter) {
         else -> .190f
     }
 
-    val exposureX = .84f
-    val exposureY = .57f
-    val exposureDiameter = .26f
-    val originalAspect = 1.8f
+    val exposureX = .851f
+    val exposureY = .358f
+    val exposureDiameter = .21f
+    val modeX = .404f
+    val modeY = .368f
 
     fun canStartWinding(x: Float, y: Float): Boolean {
         val dialRight = dialX + dialDiameter / 2
         val overShutter = !coaxial && hypot(x - shutterX, y - shutterY) < shutterDiameter / 2 + .015f
         val overExposure = hypot(x - exposureX, y - exposureY) <= exposureDiameter / 2
-        return !overExposure && x > dialRight + .014f && y >= pivotY - .065f && !overShutter
+        val overMode = kotlin.math.abs(x - modeX) <= .10f && kotlin.math.abs(y - modeY) <= .085f
+        return !overMode && !overExposure && x > dialRight + .014f && y >= pivotY - .065f && !overShutter
     }
 }

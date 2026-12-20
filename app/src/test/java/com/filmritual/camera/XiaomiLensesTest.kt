@@ -17,6 +17,15 @@ class XiaomiLensesTest {
         assertFalse(useXiaomiLensRouting("vivo", "iQOO", false))
     }
 
+    @Test fun extraCamera2CheckIncludesVivoAndOppoFamilyOnRearOnly() {
+        for (brand in listOf("vivo", "iQOO", "OPPO", "OnePlus", "realme", "Xiaomi", "Redmi", "POCO")) {
+            assertTrue(checkExtraRearIds(brand,"unknown",false))
+            assertTrue(checkExtraRearIds("unknown",brand,false))
+            assertFalse(checkExtraRearIds(brand,brand,true))
+        }
+        assertFalse(checkExtraRearIds("unknown","unknown",false))
+    }
+
     @Test fun dualTelephotoIsRetainedWithoutInventingAThirdLens() {
         val extras = listOf(near, far, near.copy(parent = "aux"), main.copy(parent = "copy"))
         assertEquals(listOf(near, far), xiaomiTeleTargets(main, listOf(main), extras, .5f, 10f))

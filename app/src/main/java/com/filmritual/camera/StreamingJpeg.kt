@@ -8,8 +8,10 @@ import android.os.Build
 import android.hardware.DataSpace
 import java.nio.ByteBuffer
 
+internal const val PHOTO_JPEG_QUALITY = 100
+
 /** A bounded-memory scanline encoder. A partially written file is never published. */
-internal class StreamingJpeg(file: File, width: Int, height: Int, quality: Int = 95) : Closeable {
+internal class StreamingJpeg(file: File, width: Int, height: Int, quality: Int = PHOTO_JPEG_QUALITY) : Closeable {
     private var handle = nativeOpen(file.absolutePath, width, height, quality).also { check(it != 0L) { "无法创建照片编码器" } }
     fun write(bitmap: Bitmap, rows: Int = bitmap.height) { check(handle != 0L && nativeWrite(handle, bitmap, rows)) { "照片逐行编码失败" } }
     fun finish() { val id = handle; handle = 0; check(id != 0L && nativeClose(id, true)) { "照片编码未完成" } }
@@ -33,7 +35,7 @@ internal class StreamingJpeg(file: File, width: Int, height: Int, quality: Int =
             val bt709=Build.VERSION.SDK_INT>=33 && standard==DataSpace.STANDARD_BT709
             val band=Bitmap.createBitmap(image.width,minOf(64,image.height),Bitmap.Config.ARGB_8888)
             try {
-                StreamingJpeg(file,image.width,image.height,96).use { writer ->
+                StreamingJpeg(file,image.width,image.height).use { writer ->
                     for(top in 0 until image.height step band.height) {
                         val rows=minOf(band.height,image.height-top)
                         check(writer.nativeYuvBand(band,top,rows,planes[0].buffer.slice(),planes[1].buffer.slice(),planes[2].buffer.slice(),

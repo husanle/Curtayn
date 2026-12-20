@@ -73,7 +73,7 @@ internal fun InstantShootingDeck(app: MainActivity) {
     var settings by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val model = app.instantCamera
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(deck)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(deck)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 TextButton({ choosing = true }, enabled = !app.busy) { FilmText(model.title + " ▾", fontSize = 13.sp, color = paper, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -88,7 +88,7 @@ internal fun InstantShootingDeck(app: MainActivity) {
         }
         if (app.camera.hasLensRow) LensBar(app)
         InstantControlPlate(app) { settings = true }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(enabled = !app.busy, role = Role.Button) { app.inspectFilm(app.activeFilm) }) {
                 FilmText(app.activeFilm.label + " ▾", fontSize = 12.sp, color = paper, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 (app.notice ?: if (app.busy) "正在出片…" else null)?.let {

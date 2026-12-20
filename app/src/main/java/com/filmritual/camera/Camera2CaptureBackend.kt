@@ -128,9 +128,14 @@ internal class Camera2CaptureBackend(private val context: Context): CaptureBacke
                                                 if(fired || finished.get())return;fired=true
                                                 runCatching {
                                                     configured.stopRepeating()
-                                                    val shot=device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                                                    // setPhysicalCameraKey requires a builder that was created for this ID.
+                                                    val template = CameraDevice.TEMPLATE_STILL_CAPTURE
+                                                    val builder = if (target.mode == CapturePixelMode.MAXIMUM && physicalOutput != null)
+                                                        device.createCaptureRequest(template, setOf(physicalOutput))
+                                                    else device.createCaptureRequest(template)
+                                                    val shot=builder.apply {
                                                         controls(this);addTarget(jpegReader.surface)
-                                                        set(CaptureRequest.JPEG_ORIENTATION,rotation);set(CaptureRequest.JPEG_QUALITY,96.toByte())
+                                                        set(CaptureRequest.JPEG_ORIENTATION,rotation);set(CaptureRequest.JPEG_QUALITY,PHOTO_JPEG_QUALITY.toByte())
                                                         if(Build.VERSION.SDK_INT>=31 && target.mode==CapturePixelMode.MAXIMUM) {
                                                             if(physicalOutput!=null)setPhysicalCameraKey(CaptureRequest.SENSOR_PIXEL_MODE,CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION,physicalOutput)
                                                             else set(CaptureRequest.SENSOR_PIXEL_MODE,CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
@@ -156,7 +161,7 @@ internal class Camera2CaptureBackend(private val context: Context): CaptureBacke
                                             handler.postDelayed({expose()},1800)
                                         }.onFailure(::fail)
                                     }
-                                    override fun onConfigureFailed(s:CameraCaptureSession){fail(IllegalStateException("系统拒绝最高像素拍摄会话，未降低分辨率"))}
+                                    override fun onConfigureFailed(s:CameraCaptureSession){fail(OutputConfigurationRejected())}
                                 }))
                         }.onFailure(::fail)
                     }

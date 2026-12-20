@@ -145,11 +145,13 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
         }
         return
     }
-    fun back() { if (deleting) return; if (selected != null) selected = null else if (selecting) { selecting = false; checked = emptySet() } else close() }
+    var immersive by remember(selected) { mutableStateOf(false) }
+    fun back() { if (deleting) return; if (immersive) immersive = false else if (selected != null) selected = null else if (selecting) { selecting = false; checked = emptySet() } else close() }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BackHandler(onBack = ::back)
-        Column(Modifier.fillMaxSize().background(Color(0xff101110)).safeDrawingPadding().padding(10.dp).testTag("photo-album")) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()
+            .padding(if (selected == null) 10.dp else 0.dp).testTag("photo-album")) {
+            if (!immersive) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Control("相册", { selected = null })
                 Spacer(Modifier.weight(1f))
                 if (app != null && !selecting) {
@@ -168,20 +170,23 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
                     checked = if (checked.size == photos?.size) emptySet() else photos.orEmpty().mapTo(mutableSetOf()) { it.uri }
                 }, enabled = !deleting)
             }
-            notice?.let { FilmText(it, color = brass, fontSize = 12.sp) }
+            if (!immersive) notice?.let { FilmText(it, color = brass, fontSize = 12.sp) }
             val current = selected
             if (current != null) {
-                AlbumImage(current, true, Modifier.weight(1f).fillMaxWidth())
-                if (app != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Control("影像暗房", { sources = listOf(current) }, enabled = !deleting)
-                }
-                val index = photos?.indexOfFirst { it.uri == current } ?: -1
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Control("上一张", { photos?.getOrNull(index - 1)?.let { selected = it.uri } }, enabled = index > 0)
-                    Control("删除", { confirm = listOf(current) }, enabled = !deleting, selected = true)
-                    FilmText(if (index >= 0) "${index + 1} / ${photos?.size}" else "", color = muted, fontSize = 12.sp)
-                    Control("下一张", { photos?.getOrNull(index + 1)?.let { selected = it.uri } }, enabled = index >= 0 && index < (photos?.lastIndex ?: 0))
+                ReviewPhoto(current, Modifier.weight(1f).fillMaxWidth()) { immersive = !immersive }
+                if (!immersive) {
+                    val index = photos?.indexOfFirst { it.uri == current } ?: -1
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Control("上一张", { photos?.getOrNull(index - 1)?.let { selected = it.uri } }, enabled = index > 0)
+                        if (app != null) Control("影像暗房", { sources = listOf(current) }, enabled = !deleting)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            FilmText(if (index >= 0) "${index + 1}/${photos?.size}" else "",
+                                color = muted, fontSize = 11.sp, maxLines = 1)
+                        }
+                        Control("删除", { confirm = listOf(current) }, enabled = !deleting, selected = true)
+                        Control("下一张", { photos?.getOrNull(index + 1)?.let { selected = it.uri } }, enabled = index >= 0 && index < (photos?.lastIndex ?: 0))
+                    }
                 }
             } else if (photos.isNullOrEmpty()) {
                 Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
