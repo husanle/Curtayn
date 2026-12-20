@@ -30,7 +30,13 @@ internal fun publishPhoto(context: Context, photo: EncodedPhoto, original: ExifI
             if (original?.getAttribute(ExifInterface.TAG_FOCAL_LENGTH) == null && path.focal.isFinite() && path.focal > 0)
                 exif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH, (path.focal * 1000).toInt().toString() + "/1000")
         }
+        exif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, photo.width.toString())
+        exif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, photo.height.toString())
         exif.saveAttributes()
+        // Check the final JPEG itself before exposing it in MediaStore.
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(temp.path, bounds)
+        check(bounds.outWidth == photo.width && bounds.outHeight == photo.height) { "JPEG dimensions mismatch" }
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")

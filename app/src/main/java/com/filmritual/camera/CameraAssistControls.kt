@@ -46,19 +46,19 @@ private val selectorEdgeFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayO
 )))
 
 @Composable
-internal fun AdvanceModeButton(app: MainActivity) {
+internal fun AdvanceModeButton(app: MainActivity, scale: Float = 1f) {
     val label = if (app.autoAdvance) "自动过片" else "手动过片"
     val angle by animateFloatAsState(if (app.autoAdvance) 18f else -12f, label = "advance selector")
     val interactions = remember { MutableInteractionSource() }
-    Box(Modifier.size(76.dp, 64.dp).testTag("advance-mode-toggle")
+    Box(Modifier.size(76.dp * scale, 64.dp * scale).testTag("advance-mode-toggle")
         .semantics { contentDescription = app.text("切换过片模式"); stateDescription = app.text(label) }
         .toggleable(app.autoAdvance, interactionSource = interactions, indication = null,
             enabled = app.libraryReady && app.roll.phase != Phase.CAPTURING && !app.deleteCubeBusy,
             role = Role.Switch, onValueChange = app::toggleAutoAdvance), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.advance_mode_selector), null, Modifier.size(64.dp).graphicsLayer {
+        Image(painterResource(R.drawable.advance_mode_selector), null, Modifier.size(64.dp * scale).graphicsLayer {
             transformOrigin = TransformOrigin(.645f, .613f); rotationZ = angle
         }, colorFilter = selectorEdgeFilter)
-        FilmText(if (app.autoAdvance) "A" else "M", modifier = Modifier.offset(x = 9.3.dp, y = 7.2.dp),
+        FilmText(if (app.autoAdvance) "A" else "M", modifier = Modifier.offset(x = 9.3.dp * scale, y = 7.2.dp * scale),
             color = if (app.autoAdvance) brass else paper, fontFamily = mono, fontWeight = FontWeight.Bold, fontSize = 10.sp)
     }
 }
