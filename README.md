@@ -4,13 +4,13 @@
 
 | 版本 | 怎么选 | APK 下载 | 更新说明与校验文件 |
 | --- | --- | --- | --- |
-| **Duo.28** | 胶片、拍立得、SD＋CF 数码相机与影像暗房 | **[下载 Duo APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.28/Curtayn-Duo-0.4.0-duo.28.apk)** | [Duo Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.28) |
-| **CUBE.21** | 经典胶片界面与自选 CUBE 预设 | **[下载 CUBE APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.21/Curtayn-CUBE-0.3.10-cube.21.apk)** | [CUBE Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.21) |
-| Duo.28 小米特别版 | 小米、Redmi、POCO 使用标准版缺少长焦时试用 | [下载小米版 APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.28-xiaomi.2/Curtayn-Duo-Xiaomi-0.4.0-duo.28-xiaomi.2.apk) | [Xiaomi.2 Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.28-xiaomi.2) |
+| **Duo.33** | 胶片、拍立得、SD＋CF 数码相机与影像暗房 | **[下载 Duo APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.33/Curtayn-Duo-0.4.0-duo.33.apk)** | [Duo Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.33) |
+| **CUBE.24** | 经典胶片界面与自选 CUBE 预设 | **[下载 CUBE APK](https://github.com/husanle/Curtayn/releases/download/v0.3.10-cube.24/Curtayn-CUBE-0.3.10-cube.24.apk)** | [CUBE Release](https://github.com/husanle/Curtayn/releases/tag/v0.3.10-cube.24) |
+| Duo.33 小米特别版 | 小米、Redmi、POCO 使用标准版缺少长焦时试用 | [下载小米版 APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.33-xiaomi.5/Curtayn-Duo-Xiaomi-0.4.0-duo.33-xiaomi.5.apk) | [Xiaomi.5 Release](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.33-xiaomi.5) |
 
 支持 **Android 11 及以上**。请优先选 Duo 或 CUBE 标准版，同一版本路线可以覆盖升级。手机安装请选择 `.apk`，校验文件在各自 Release 的 **Assets** 中。
 
-**本次更新**　取景区更大，底部组件更紧凑。自动模式优先尝试同一镜头开放的更高分辨率。胶片模式下可到「设置 → 成片」核对镜头上限和最近成片尺寸。相册支持轻点隐藏工具栏、双击放大和按需读取原图细节。
+**本次更新**　Duo 的拍立得新增 11 款宝丽来色彩，去掉底部状态栏。可轻触左侧圆盘或打开机型菜单更换相纸和色彩。可在「设置 → 水印机型」自定义新照片 EXIF 中的品牌和型号，供水印工具读取。导入照片可单独设置。
 
 **小米特别版** 可以与 Duo 标准版并装。它使用 `org.codeaurora.snapcam`，会覆盖同签名的旧 K80 测试包。如果其他相机占用了这个包名，请保留已有应用并使用标准版。不同机型与固件开放的镜头和分辨率有所不同，无法保证调用全部镜头或传感器标称像素。
 
