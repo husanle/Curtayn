@@ -26,6 +26,29 @@ class InstantCameraUiTest {
         val field = MainActivity::class.java.getDeclaredField(name + "$" + "delegate").apply { isAccessible = true }
         (field.get(app) as MutableState<T>).value = value
     }
+    @Test fun instaxCanChooseWarm690FromPolaroidAndKeepItAcrossCameraChanges() {
+        compose.waitUntil(30000) { compose.activity.libraryReady }
+        val app = compose.activity
+        compose.runOnIdle {
+            app.chooseLanguage(LanguageChoice.CHINESE)
+            app.enterCamera(RecordingMedium.INSTANT, instantModel = InstantCamera.WIDE300)
+            app.inspectFilm(app.activeFilm)
+        }
+        compose.onNodeWithText("Polaroid").performScrollTo().performClick()
+        compose.onNodeWithTag("film-stock-list").performScrollToNode(hasText("690"))
+        compose.onNodeWithText("690").performClick()
+        compose.onNodeWithTag("film-version-list").performScrollToNode(hasText("690 Warm", substring = true))
+        compose.onNodeWithText("690 Warm", substring = true).performClick()
+        compose.onNodeWithText("装相纸").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals("instant-open-690-warm", app.instantFilm.key)
+            app.chooseInstantCamera(InstantCamera.SX70)
+            assertEquals("instant-open-px70", app.instantFilm.key)
+            app.chooseInstantCamera(InstantCamera.WIDE300)
+            assertEquals("instant-open-690-warm", app.instantFilm.key)
+        }
+    }
+
     @Test fun instantShelfAndFiveRealCameraLayoutsUseMatchedPapersAndDefaults() {
         compose.waitUntil(timeoutMillis = 30000) { compose.activity.libraryReady }
         val app = compose.activity
@@ -68,6 +91,9 @@ class InstantCameraUiTest {
             val panel = compose.onNodeWithTag("instant-control-plate").fetchSemanticsNode().boundsInRoot
             val release = compose.onNodeWithTag("instant-shutter").fetchSemanticsNode().boundsInRoot
             val wheel = compose.onNodeWithTag("instant-dial").fetchSemanticsNode().boundsInRoot
+            val deck = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
+            assertEquals("No footer below ${model.title}", deck.bottom, panel.bottom, 1f)
+            assertEquals(model.plateAspect, panel.width / panel.height, .02f)
             assertTrue("Right-hand release for ${model.title}", release.center.x > panel.center.x)
             assertTrue("Color wheel on the left for ${model.title}", wheel.center.x < panel.center.x)
             compose.onNodeWithTag("asset:${model.artwork}").assertDoesNotExist()
@@ -77,6 +103,9 @@ class InstantCameraUiTest {
             assertEquals(model.format.imageAspect, opening.width / opening.height, .008f)
             screenshot(model.asset)
         }
+        compose.onNodeWithTag("instant-model").performClick()
+        compose.onNodeWithTag("instant-paper-menu").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertNotNull(app.picker); app.cancelPicker() }
         val beforeDial = app.instantFilm.key
         compose.onNodeWithTag("instant-dial").performTouchInput {
             swipe(center, center + androidx.compose.ui.geometry.Offset(width * .43f, 0f), 420)

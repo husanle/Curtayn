@@ -29,16 +29,22 @@ enum class InstantCamera(val title: String, val brand: String, val asset: String
     SX70("Polaroid SX-70", "Polaroid", "sx70", InstantFormat.POLAROID, "折叠单反 · 棕色皮纹与红色快门"),
     ONESTEP600("Polaroid OneStep 600", "Polaroid", "onestep600", InstantFormat.POLAROID, "经典盒式机身 · 600 相纸");
     val artwork get() = "duo/instant-cameras/$asset.png"
-    val controlsArtwork get() = "duo/instant-controls/$asset.png"
-    // The full dial accepts gestures. Only the matte face turns inside the stationary metal trim.
-    // On the mini 90 the artwork cuts off the bottom of the lens, so its real axis sits lower.
+    val controlsArtwork get() = "duo/instant-controls/" +
+        (if (this == MINI90) "mini90-complete-mounted" else asset) + ".png"
+    internal val plateHeight get() = when (this) {
+        MINI90, WIDE300, SQ6 -> 824
+        SX70, ONESTEP600 -> 724
+    }
+    internal val plateAspect get() = 2172f / plateHeight
+
+    // Positions refer to the assembled panel, before putting the release on the right.
     private val sourceControls get() = when (this) {
-        MINI90 -> InstantControlLayout(ControlCircle(.19f, .64f, .36f), ControlCircle(.77f, .52f, .96f), ControlCircle(.45f, .55f, .18f),
-            dialFace = ControlCircle(.785f, .705f, .56f))
-        SQ6 -> InstantControlLayout(ControlCircle(.167f, .56f, .42f), ControlCircle(.75f, .50f, .91f), ControlCircle(.45f, .55f, .18f),
-            dialFace = ControlCircle(.75f, .51f, .47f))
-        WIDE300 -> InstantControlLayout(ControlCircle(.218f, .42f, .35f), ControlCircle(.76f, .50f, .92f), ControlCircle(.487f, .55f, .18f),
-            dialFace = ControlCircle(.766f, .49f, .60f))
+        MINI90 -> InstantControlLayout(ControlCircle(.182f, .622f, .27f), ControlCircle(.768f, .51f, .85f),
+            ControlCircle(.471f, .542f, .25f), dialFace = ControlCircle(.768f, .51f, .45f))
+        SQ6 -> InstantControlLayout(ControlCircle(.166f, .55f, .365f), ControlCircle(.745f, .5f, .90f),
+            ControlCircle(.45f, .544f, .24f), dialFace = ControlCircle(.745f, .50f, .42f))
+        WIDE300 -> InstantControlLayout(ControlCircle(.218f, .416f, .30f), ControlCircle(.766f, .50f, .91f),
+            ControlCircle(.485f, .547f, .20f), dialFace = ControlCircle(.766f, .50f, .53f))
         SX70 -> InstantControlLayout(ControlCircle(.167f, .55f, .43f), ControlCircle(.80f, .53f, .61f), ControlCircle(.478f, .50f, .23f))
         ONESTEP600 -> InstantControlLayout(ControlCircle(.165f, .52f, .40f), ControlCircle(.80f, .47f, .60f), ControlCircle(.50f, .53f, .18f))
     }

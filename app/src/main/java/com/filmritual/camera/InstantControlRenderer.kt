@@ -17,17 +17,15 @@ internal class InstantControlRenderer(private val source: Bitmap) {
     fun draw(canvas: Canvas, width: Float, height: Float, layout: InstantControlLayout,
         angle: Float, depression: Float) {
         if (width <= 0 || height <= 0) return
-        val factor = maxOf(width / source.width, height / source.height)
-        surface.setScale(factor, factor)
-        surface.postTranslate((width - source.width * factor) / 2, (height - source.height * factor) / 2)
+        // Layout already enforces the model aspect. Map both edges exactly after dp rounding.
+        surface.setScale(width / source.width, height / source.height)
         // Arrange this unlettered control surface with the shutter on the user's right.
         surface.postScale(-1f, 1f, width / 2, height / 2)
         paint.shader = null
         canvas.drawBitmap(source, surface, paint)
         fun movingPart(zone: ControlCircle, rotate: Boolean) {
             val x = width * zone.x; val y = height * zone.y
-            // A cropped lens ring is not a complete texture. Only turn its fully visible core,
-            // so sampling never crosses a panel edge and reveals a rotating rectangular seam.
+            // Rotate the face inside its fixed bezel, leaving the housing and trim stationary.
             val radius = (minOf(height * zone.diameter / 2, x, width - x, y, height - y) - .75f).coerceAtLeast(0f)
             if (radius <= 0) return
             moving.set(surface)

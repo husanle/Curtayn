@@ -1,6 +1,6 @@
 # Open instant looks / attribution and changes
 
-Ten creative instant-film approximations, from YahiaAngelo/Film-Luts at commit
+Twenty-one creative instant-film approximations, from YahiaAngelo/Film-Luts at commit
 af957b631a304e6be94778b96cb3395de3438e9f:
 https://github.com/YahiaAngelo/Film-Luts/tree/af957b631a304e6be94778b96cb3395de3438e9f
 
@@ -15,6 +15,9 @@ asset pack, not as a new license for unrelated Curtayn source code.
 
 Retained source files: PX-70, PX-70 Warm, PX-70 Cold, PX-680, PX-680 Warm,
 PX-680 Cold, Time Zero Expired, FP-100C, FP-3000B and Polaroid 669.
+Duo.33 adds Polaroid 690 (standard, warm and cold), 669 Cold, 665 BW,
+PX-100UV+ (warm and cold), Time Zero Expired Cold and 664, 667 and 672 BW.
+https://patdavid.net/2015/03/film-emulation-in-rawtherapee/
 The original 13³ CUBE files and G’MIC headers are preserved unmodified.
 Per-file immutable URLs and SHA-256 hashes are recorded in looks.json.
 

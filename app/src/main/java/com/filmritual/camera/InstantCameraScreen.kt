@@ -1,15 +1,11 @@
 package com.filmritual.camera
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.TextButton
@@ -23,24 +19,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -73,11 +65,36 @@ internal fun InstantShootingDeck(app: MainActivity) {
     var settings by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val model = app.instantCamera
+    val film = app.activeFilm
+    // Keep the controls stationary while the camera prints or the color dial turns.
+    var lastLook by remember(model) { mutableStateOf(film.key) }
+    var feedback by remember(model) { mutableStateOf<String?>(null) }
+    LaunchedEffect(model, film.key, app.busy, app.notice) {
+        feedback = when {
+            app.busy -> "正在出片…"
+            app.notice != null -> app.notice
+            lastLook != film.key -> film.label
+            else -> null
+        }
+        lastLook = film.key
+        if (!app.busy && feedback != null) {
+            delay(3500)
+            feedback = null
+        }
+    }
     Column(Modifier.fillMaxWidth().clip(shape).background(deck)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                TextButton({ choosing = true }, enabled = !app.busy) { FilmText(model.title + " ▾", fontSize = 13.sp, color = paper, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton({ choosing = true }, enabled = !app.busy,
+                    modifier = Modifier.testTag("instant-model")) {
+                    FilmText(feedback ?: (model.title + " ▾"), fontSize = 13.sp,
+                        color = if (feedback == null) paper else brass,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 DropdownMenu(choosing, { choosing = false }) {
+                    DropdownMenuItem(text = { FilmText(app.text("相纸") + " · " + film.label) },
+                        modifier = Modifier.testTag("instant-paper-menu"),
+                        onClick = { choosing = false; app.inspectFilm(film) })
                     InstantCamera.entries.forEach { camera ->
                         DropdownMenuItem(text = { FilmText(camera.title) }, onClick = { choosing = false; app.chooseInstantCamera(camera) })
                     }
@@ -88,15 +105,6 @@ internal fun InstantShootingDeck(app: MainActivity) {
         }
         if (app.camera.hasLensRow) LensBar(app)
         InstantControlPlate(app) { settings = true }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable(enabled = !app.busy, role = Role.Button) { app.inspectFilm(app.activeFilm) }) {
-                FilmText(app.activeFilm.label + " ▾", fontSize = 12.sp, color = paper, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                (app.notice ?: if (app.busy) "正在出片…" else null)?.let {
-                    FilmText(it, color = muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            FilmText(model.format.title + " · " + app.instantFrames, fontSize = 10.sp, color = brass)
-        }
     }
     if (settings) androidx.compose.runtime.CompositionLocalProvider(LocalSettings provides true) { DirectSettingsDialog(app) { settings = false } }
 }

@@ -72,12 +72,39 @@ class InstantExperienceTest {
         source.recycle()
     }
 
+    @Test fun polaroidSupplementIsBundledOnceAndMatchesOriginalCubes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val library = LutLibrary(context)
+        val presets = library.load()
+        val keys = listOf("690", "690-warm", "690-cold", "669-cold", "665", "px100uv-warm",
+            "px100uv-cold", "time-zero-cold", "664", "667", "672")
+        for (key in keys) {
+            val item = presets.single { it.film.key == "instant-open-$key" }
+            val look = ImportLook(item.film, item)
+            assertEquals("Polaroid", look.brand)
+            assertTrue(look.matches(ImportShelf.INSTANT, "宝丽来"))
+            assertTrue(look.matches(ImportShelf.INSTANT, "宝丽莱"))
+            assertFalse(look.matches(ImportShelf.FILM, ""))
+            assertFalse(look.matches(ImportShelf.DIGITAL, ""))
+            val original = context.assets.open("duo/instant-open/cubes/$key.cube").use { it.readBytes() }
+            val sha = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it.toInt() and 255) }
+            assertEquals(sha, item.hash)
+            assertEquals(item.film.key, library.resolveKey("user-$sha"))
+            assertArrayEquals(Cube.parse(original.inputStream().reader()).rgb, library.cube(item.film).rgb)
+        }
+        val polaroid = presets.filter { it.medium == RecordingMedium.INSTANT && it.film.brand == "Polaroid" }
+        for ((id, count) in mapOf("690" to 3, "669" to 2, "time-zero" to 2, "px100uv-cold" to 2)) {
+            val family = polaroid.single { it.film.key == "instant-open-$id" }.group
+            assertEquals(count, polaroid.count { it.group == family })
+        }
+    }
+
     @Test fun openInstantLooksHavePinnedSourcesAndValidPackedData() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val library = LutLibrary(context)
         val presets = library.load()
         val manifest = context.assets.open("duo/instant-open/looks.json").bufferedReader().use { JSONArray(it.readText()) }
-        assertEquals(10, manifest.length())
+        assertEquals(21, manifest.length())
         for (n in 0 until manifest.length()) {
             val j = manifest.getJSONObject(n)
             val preset = presets.single { it.film.key == j.getString("id") }

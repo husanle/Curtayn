@@ -127,10 +127,19 @@ fun CameraScreen(app: MainActivity) {
 @Composable
 private fun AdaptiveCameraWorkspace(app: MainActivity, textures: BodyTextures?, modifier: Modifier, original: (Film) -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth().testTag("camera-workspace")) {
-        val availableHeight = maxHeight
+        val picking = app.picker != null || app.digitalPicker
+        val instantDeck = !picking && app.medium == RecordingMedium.INSTANT
+        // Wide screens may need more than the usual 56% for the whole instant body.
+        // Leave space for the finder and shrink the deck proportionally when necessary.
+        val controlsHeight = if (instantDeck) maxOf(maxHeight * .56f, maxHeight - 144.dp)
+            else maxHeight * if (picking) .66f else .56f
+        val controlsWidth = if (instantDeck) {
+            val header = if (app.camera.hasLensRow) 100.dp else 54.dp
+            ((controlsHeight - header) * app.instantCamera.plateAspect).coerceIn(260.dp, 600.dp)
+        } else 600.dp
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Viewfinder(app, textures, Modifier.weight(1f).fillMaxWidth())
-            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = availableHeight * if (app.picker != null || app.digitalPicker) .66f else .56f)
+            Column(Modifier.widthIn(max = controlsWidth).fillMaxWidth().heightIn(max = controlsHeight)
                 .verticalScroll(rememberScrollState()).testTag("controls-scroll")) {
                 Box(Modifier.fillMaxWidth().testTag("shooting-controls")) {
                     when {
@@ -708,4 +717,5 @@ internal fun PhotoResolutionInfo(app: MainActivity) {
         FilmText((if (zh) "最近成片  " else "Last photo  ") + dimensions(last.width, last.height),
             color = muted, fontSize = 12.sp)
     }
+    PhotoIdentitySettings(app)
 }

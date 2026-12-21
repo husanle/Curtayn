@@ -72,6 +72,15 @@ class AdaptiveCameraUiTest {
                 val shutter = compose.onNodeWithTag("instant-shutter").fetchSemanticsNode().boundsInRoot
                 val color = compose.onNodeWithTag("instant-dial").fetchSemanticsNode().boundsInRoot
                 val mode = compose.onNodeWithTag("instant-mode").fetchSemanticsNode().boundsInRoot
+                val plate = compose.onNodeWithTag("instant-control-plate").fetchSemanticsNode().boundsInRoot
+                val deck = compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot
+                assertEquals(plate.bottom, deck.bottom, 1f)
+                assertEquals(compose.activity.instantCamera.plateAspect, plate.width / plate.height, .02f)
+                for (button in listOf(shutter, color, mode)) {
+                    assertTrue(button.left >= plate.left && button.right <= plate.right)
+                    assertTrue(button.top >= plate.top && button.bottom <= plate.bottom)
+                    assertEquals(button.width, button.height, 1f)
+                }
                 assertFalse(shutter.overlaps(mode)); assertFalse(color.overlaps(mode))
             }
         }
@@ -101,6 +110,33 @@ class AdaptiveCameraUiTest {
         } finally { controls.recycle() }
     }
     }
+    @Test @Config(qualifiers = "zh-rCN-w600dp-h600dp-xhdpi")
+    fun instantControlsAreEntirelyVisibleOnASquareDisplay() {
+        ready()
+        for (model in InstantCamera.entries) {
+            select(RecordingMedium.INSTANT, instant = model)
+            check()
+        }
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h792dp-xxhdpi")
+    fun wide300WithFiveFocalLengthsShowsTheWholePlate() {
+        ready()
+        select(RecordingMedium.INSTANT, instant = InstantCamera.WIDE300)
+        compose.runOnIdle {
+            state("camera", CameraState(ready = true, current = 23, available = setOf(15, 23, 73),
+                lensLabels = mapOf(15 to "超广角", 23 to "主摄", 73 to "长焦"),
+                visibility = CameraVisibility(mainFocal = 23),
+                lensEquivalents = mapOf(15 to 15.2, 23 to 22.9, 73 to 73.1)))
+        }
+        for (key in listOf("native-15", "native-23", "frame-35", "frame-50", "native-73"))
+            compose.onNodeWithTag("lens-$key").assertIsDisplayed()
+        val plate = compose.onNodeWithTag("instant-control-plate").fetchSemanticsNode().boundsInRoot
+        assertEquals(InstantCamera.WIDE300.plateAspect, plate.width / plate.height, .01f)
+        assertEquals(plate.bottom, compose.onNodeWithTag("shooting-controls").fetchSemanticsNode().boundsInRoot.bottom, 1f)
+        screenshot("wide300-five")
+    }
+
     @Test fun everyAppModelKeepsSeparateControlsAndItsActualFraming() {
         ready()
         for (model in DigitalCamera.entries) { select(RecordingMedium.SD, model = model); check()

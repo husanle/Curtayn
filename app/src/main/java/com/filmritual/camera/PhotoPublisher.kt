@@ -17,9 +17,10 @@ internal fun publishPhoto(context: Context, photo: EncodedPhoto, original: ExifI
     try {
         val exif = ExifInterface(temp)
         val tags = listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_EXPOSURE_TIME,
-            ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL,
+            ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_F_NUMBER,
             ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, ExifInterface.TAG_EXPOSURE_BIAS_VALUE)
         for (tag in tags) original?.getAttribute(tag)?.let { exif.setAttribute(tag, it) }
+        PhotoIdentity.load(context).write(exif, original, imported = path == null)
         exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
         val appName = context.getString(R.string.app_name)
         exif.setAttribute(ExifInterface.TAG_SOFTWARE, appName)

@@ -30,7 +30,7 @@ class LutLibraryIntegrationTest {
         assertTrue(library.delete(imported.film.key))
         assertFalse(library.delete(imported.film.key))
         assertTrue(source.isFile)
-        assertEquals(322, LutLibrary(context).load().size)
+        assertEquals(333, LutLibrary(context).load().size)
         assertFalse(File(context.filesDir, "lut-library/${imported.film.key}.clut").exists())
         assertEquals(1, library.importDocuments(listOf(Uri.fromFile(source)), RecordingMedium.FILM).added)
         assertEquals(listOf(191, 128, 191), library.cube(imported.film).sample(.25f, .5f, .75f))
@@ -63,7 +63,7 @@ class LutLibraryIntegrationTest {
         val bad = File(context.cacheDir, "invalid.cube").apply { writeText("LUT_3D_SIZE 2\n0 0 0\n") }
         val good = File(context.cacheDir, "Custom_Look.CUBE").apply { writeText(identity) }
         val library = LutLibrary(context)
-        assertEquals(322, library.load().size)
+        assertEquals(333, library.load().size)
         val report = library.importDocuments(listOf(Uri.fromFile(bad), Uri.fromFile(good)), RecordingMedium.SD)
         assertEquals(1, report.added)
         assertEquals(1, report.errors.size)
@@ -92,8 +92,8 @@ class LutLibraryIntegrationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val library = LutLibrary(context)
         val presets = library.load()
-        assertEquals(322, presets.size)
-        assertEquals(322, presets.map { it.hash }.toSet().size)
+        assertEquals(333, presets.size)
+        assertEquals(333, presets.map { it.hash }.toSet().size)
         assertEquals(13, presets.count { it.film.key.startsWith("duo-") })
         assertEquals(RecordingMedium.entries.toSet(), presets.map { it.medium }.toSet())
         for (camera in DigitalCamera.entries) {
@@ -137,6 +137,26 @@ class LutLibraryIntegrationTest {
         }
     }
 
+    @Test fun previouslyImportedPolaroidRetainsFavoritesAndOrder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val lib = LutLibrary(context)
+        val warm = lib.load().single { it.film.key == "instant-open-690-warm" }
+        val old = "user-${warm.hash}"
+        val other = "user-" + "0".repeat(64)
+        val prefs = context.getSharedPreferences("polaroid-upgrade", Context.MODE_PRIVATE)
+        val order = LookArrangement(prefs)
+        order.toggleStar(old)
+        order.used(old)
+        order.used(warm.film.key)
+        order.choose(LookOrder.CUSTOM, listOf(old, other, warm.film.key))
+        repeat(2) { order.adoptBundledLooks(lib::resolveKey) }
+        val restored = LookArrangement(prefs)
+        assertTrue(restored.starred(warm.film.key))
+        assertFalse(restored.starred(old))
+        assertEquals(2L, restored.state.uses.getValue(warm.film.key))
+        assertEquals(listOf(warm.film.key, other), restored.state.order)
+    }
+
     @Test fun upgradeResolvesPreviouslyImportedBundleAndPreservesDifferentMedium() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val initial = LutLibrary(context).apply { load() }
@@ -158,7 +178,7 @@ class LutLibraryIntegrationTest {
         File(directory, "index.json").writeText(index.toString())
         val upgraded = LutLibrary(context)
         val visible = upgraded.load()
-        assertEquals(323, visible.size)
+        assertEquals(334, visible.size)
         assertEquals(film.film.key, upgraded.resolveKey("user-${film.hash}"))
         assertEquals("user-${sd.hash}", upgraded.resolveKey("user-${sd.hash}"))
         assertEquals(sd.film.key, upgraded.resolveKey(sd.film.key))

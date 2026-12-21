@@ -27,6 +27,24 @@ internal class LookArrangement(private val preferences: SharedPreferences) {
             put("order", JSONArray(value.order)); put("mode", value.mode.name)
         }.toString()).apply()
     }
+    // A formerly imported CUBE can now have a permanent key on the same shelf.
+    fun adoptBundledLooks(resolve: (String) -> String?) {
+        val old = state
+        val aliases = (old.favorites + old.order + old.uses.keys)
+            .filter { it.startsWith("user-") }
+            .mapNotNull { key -> resolve(key)?.takeIf { it != key }?.let { key to it } }
+            .toMap()
+        if (aliases.isEmpty()) return
+        fun canonical(key: String) = aliases[key] ?: key
+        val counts = old.uses.toMutableMap()
+        for ((key, target) in aliases) {
+            val uses = counts.remove(key) ?: continue
+            counts[target] = (counts[target] ?: 0L).coerceAtMost(1_000_000_000L) +
+                uses.coerceAtMost(1_000_000_000L)
+        }
+        save(old.copy(favorites = old.favorites.map(::canonical).toSet(),
+            order = old.order.map(::canonical).distinct(), uses = counts))
+    }
     fun starred(key: String) = key in state.favorites
     fun toggleStar(key: String) = save(state.copy(favorites = if (starred(key)) state.favorites - key else state.favorites + key))
     fun used(key: String) = save(state.copy(uses = state.uses + (key to ((state.uses[key] ?: 0L).coerceIn(0L, 999_999_999L) + 1))))

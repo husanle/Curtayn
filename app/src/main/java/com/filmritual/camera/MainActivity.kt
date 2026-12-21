@@ -326,6 +326,7 @@ class MainActivity : ComponentActivity() {
             loaded.onSuccess { (loadedCatalog, loadedLooks) ->
                 catalog = loadedCatalog
                 looks = loadedLooks
+                lookArrangement.adoptBundledLooks(library::resolveKey)
                 val oldKey = library.resolveKey(preferences.getString("film", null))
                 val film = (catalog + looks.filter { it.medium == RecordingMedium.FILM }.map(LutPreset::film)).firstOrNull { it.key == oldKey } ?: when (oldKey) {
                     "KODACHROME" -> Film.KODACHROME

@@ -43,7 +43,7 @@ internal fun identifyFilmStock(film: Film, group: String = ""): FilmStock? {
 internal fun canonicalFilmBrand(brand: String): String = when {
     brand.contains("柯达") || brand.contains("kodak", true) -> "Kodak"
     brand.contains("富士") || brand.contains("fuji", true) -> "Fujifilm"
-    brand.contains("宝丽莱") || brand.contains("polaroid", true) -> "Polaroid"
+    brand.contains("宝丽来") || brand.contains("宝丽莱") || brand.contains("polaroid", true) -> "Polaroid"
     brand.contains("lomo", true) -> "Lomography"
     brand.contains("gloam", true) -> "待确认品牌"
     else -> brand

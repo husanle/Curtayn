@@ -15,8 +15,8 @@ android {
         minSdk = 30
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 42
-        versionName = if (xiaomiCompat) "0.4.0-duo.28-xiaomi.2" else "0.4.0-duo.28"
+        versionCode = 47
+        versionName = if (xiaomiCompat) "0.4.0-duo.33-xiaomi.5" else "0.4.0-duo.33"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
     }

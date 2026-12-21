@@ -68,6 +68,7 @@ internal data class ImportLook(val film: Film, val preset: LutPreset?) {
 
 private val searchSeparators = Regex("[\\s_./-]+")
 private fun String.searchKey() = lowercase().replace("柯达", "kodak").replace("富士", "fuji")
+    .replace("宝丽来", "polaroid").replace("宝丽莱", "polaroid")
     .replace("伊尔福", "ilford").replace("理光", "ricoh").replace("徕卡", "leica")
     .replace(searchSeparators, "")
 

@@ -1,10 +1,10 @@
 # Curtayn Duo
 
-**[下载 Duo.28 APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.28/Curtayn-Duo-0.4.0-duo.28.apk)** · [SHA-256 校验文件](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.28/Curtayn-Duo-0.4.0-duo.28.apk.sha256) · [更新说明](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.28) · [Duo.25 演示视频](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-25.mp4)
+**[下载 Duo.33 APK](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.33/Curtayn-Duo-0.4.0-duo.33.apk)** · [SHA-256 校验文件](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.33/Curtayn-Duo-0.4.0-duo.33.apk.sha256) · [更新说明](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.33) · [Duo.25 演示视频](https://github.com/husanle/Curtayn/releases/download/v0.4.0-duo.25/Curtayn-Duo-25.mp4)
 
-取景区更大，底部组件更紧凑。自动模式优先尝试同一镜头开放的更高分辨率。胶片模式下可到「设置 → 成片」核对镜头上限和最近成片尺寸。相册支持轻点隐藏工具栏、双击放大和按需读取原图细节。
+Duo 的拍立得新增 11 款宝丽来色彩，去掉底部状态栏。可轻触左侧圆盘或打开机型菜单更换相纸和色彩。可在「设置 → 水印机型」自定义新照片 EXIF 中的品牌和型号，供水印工具读取。导入照片可单独设置。
 
-**[小米特别版 · 安装说明与下载](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.28-xiaomi.2)**　小米、Redmi 和 POCO 用户遇到长焦缺失时可与标准版并装对照。特别版使用 `org.codeaurora.snapcam`，会覆盖同签名的 K80 测试包，也可能与同包名的相机应用冲突。不同机型开放的镜头和输出尺寸可能不同。
+**[小米特别版 · 安装说明与下载](https://github.com/husanle/Curtayn/releases/tag/v0.4.0-duo.33-xiaomi.5)**　小米、Redmi 和 POCO 用户遇到长焦缺失时可与标准版并装对照。特别版使用 `org.codeaurora.snapcam`，会覆盖同签名的 K80 测试包，也可能与同包名的相机应用冲突。不同机型开放的镜头和输出尺寸可能不同。
 
 默认构建标准版。小米版使用 `gradlew.bat -PxiaomiCompat=true :app:assembleRelease`，输出的 APK 需自行签名。小米版的照片目录为 `Pictures/Curtayn Duo Xiaomi`。
 
@@ -24,7 +24,7 @@
 
 点「换滤镜」可按片种、品牌或收藏筛选，用自己的照片预览各款滤镜。选好色彩后可以单独搭配 35mm 齿孔或四种规格的拍立得相纸。未知片种的齿孔边码默认采用 KODAK PORTRA 400，仅影响边框。
 
-此分支基于 Curtayn `v0.3.9`，当前构建为 `0.4.0-duo.28`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
+此分支基于 Curtayn `v0.3.9`，当前构建为 `0.4.0-duo.33`。使用独立包名 `com.filmritual.camera.duo`，可以与 Curtayn 原版并存，也可直接升级旧 Duo 版本。
 
 从 Duo.21 起支持从拍摄页打开「相册 → 导入照片」，一次选 1 至 12 张，沿用当前 LUT，也可以换滤镜、调强度和比较原图。相册内已有的照片可以直接点「影像暗房」。拍立得的「设置 → 相纸质感」可选珠光白、哑光黑、暖象牙或银石灰。另见[导入、相纸和齿孔说明](docs/DUO21-PHOTO-IMPORT.md)。
 

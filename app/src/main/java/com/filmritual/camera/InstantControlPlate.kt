@@ -1,7 +1,6 @@
 package com.filmritual.camera
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -31,7 +30,7 @@ private val controlArtCache = object : LruCache<String, Bitmap>(16 * 1024 * 1024
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
 }
 
-/** A cropped mechanical panel; the full camera remains in the model-selection shelf. */
+/** Render the camera controls at their native aspect, including the whole dial rim. */
 @Composable
 internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
     val model = app.instantCamera
@@ -39,7 +38,7 @@ internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
     val bitmap by key(model) { produceState<Bitmap?>(controlArtCache.get(model.controlsArtwork), model) {
         value = withContext(Dispatchers.IO) {
             controlArtCache.get(model.controlsArtwork) ?: runCatching {
-                assets.open(model.controlsArtwork).use { BitmapFactory.decodeStream(it) }
+                model.loadControlPanel(assets)
                     ?.also { controlArtCache.put(model.controlsArtwork, it) }
             }.getOrNull()
         }
@@ -51,7 +50,7 @@ internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
     val available = app.libraryReady && !app.busy && bitmap != null
     val canShoot = available && app.canShoot
     val layout = model.controls
-    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f).clip(shape).background(Color(0xff272823))
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(model.plateAspect).clip(shape).background(Color(0xff272823))
         .testTag("instant-control-plate")) {
         bitmap?.let { source ->
             val renderer = remember(source) { InstantControlRenderer(source) }
@@ -64,9 +63,11 @@ internal fun InstantControlPlate(app: MainActivity, settings: () -> Unit) {
             }
         }
         fun target(zone: ControlCircle): Modifier {
-            val diameter = (maxHeight * zone.diameter).coerceIn(48.dp, minOf(78.dp, maxHeight))
+            val limit = minOf(maxHeight, maxWidth * .31f)
+            val diameter = (maxHeight * zone.diameter).coerceIn(minOf(48.dp, limit), limit)
             val top = (maxHeight * zone.y - diameter / 2).coerceIn(0.dp, maxHeight - diameter)
-            return Modifier.offset(maxWidth * zone.x - diameter / 2, top)
+            val left = (maxWidth * zone.x - diameter / 2).coerceIn(0.dp, maxWidth - diameter)
+            return Modifier.offset(left, top)
                 .size(diameter).clip(CircleShape)
         }
         Box(target(layout.shutter).testTag("instant-shutter").semantics {
