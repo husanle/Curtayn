@@ -659,4 +659,5 @@ internal fun PhotoResolutionInfo(app: MainActivity) {
         FilmText((if (zh) "最近成片  " else "Last photo  ") + dimensions(last.width, last.height),
             color = muted, fontSize = 12.sp)
     }
+    PhotoIdentitySettings(app)
 }
