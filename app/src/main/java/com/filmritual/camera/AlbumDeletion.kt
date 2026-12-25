@@ -8,11 +8,17 @@ internal data class AlbumDeleteResult(val deleted: Set<Uri>, val consent: List<U
 
 /** Only explicit selections from the app's album may enter a deletion request. */
 internal fun deleteAlbumPhotos(context: Context, requested: Collection<Uri>): AlbumDeleteResult {
-    val directory = curtaynPhotoDirectory(context).trimEnd('/') + "/"
     val deleted = mutableSetOf<Uri>(); val consent = mutableListOf<Uri>(); val failed = mutableSetOf<Uri>()
     for (uri in requested.distinct()) {
         val inAlbum = runCatching {
-            if (uri.scheme != "content" || uri.authority != MediaStore.AUTHORITY || uri.pathSegments.drop(1).take(2) != listOf("images", "media")) false
+            val kind = uri.pathSegments.drop(1)
+            val directory = when (kind.firstOrNull()) {
+                "video" -> movieDirectory(context)
+                "images" -> curtaynPhotoDirectory(context)
+                else -> null
+            }?.trimEnd('/')?.plus("/")
+            if (uri.scheme != "content" || uri.authority != MediaStore.AUTHORITY || directory == null ||
+                kind.size != 3 || kind[1] != "media" || kind[2].toLongOrNull() == null) false
             else context.contentResolver.query(uri, arrayOf(MediaStore.Images.Media.RELATIVE_PATH), null, null, null)?.use {
                 it.moveToFirst() && it.getString(0)?.trimEnd('/') + "/" == directory
             } == true

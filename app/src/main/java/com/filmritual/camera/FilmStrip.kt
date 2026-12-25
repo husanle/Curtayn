@@ -12,7 +12,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import kotlin.math.roundToInt
 
-internal data class FilmStripLayout(val photoWidth: Int, val photoHeight: Int) {
+internal data class FilmStripLayout(val photoWidth: Int, val photoHeight: Int, val movie: Boolean = false) {
     init { require(photoWidth > 0 && photoHeight > 0) }
 
     val portrait = photoHeight > photoWidth
@@ -20,7 +20,7 @@ internal data class FilmStripLayout(val photoWidth: Int, val photoHeight: Int) {
     val across = minOf(photoWidth, photoHeight)
     // Eight pitches per still frame. Keep the hole proportions on square and panoramic crops.
     val pitch = along / 8f
-    val mm = minOf(pitch / 4.75f, across / 24f)
+    val mm = minOf(pitch / 4.75f, across / (if (movie) 44f else 24f))
     val rail = (mm * 5.5f).roundToInt().coerceAtLeast(1)
     val end = mm.roundToInt().coerceAtLeast(1)
     val stripLength = along + end * 2

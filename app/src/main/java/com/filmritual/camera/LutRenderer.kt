@@ -20,6 +20,7 @@ import androidx.camera.core.SurfaceProcessor
 import androidx.camera.core.SurfaceRequest
 import java.nio.ByteBuffer
 import java.util.concurrent.Executor
+import kotlinx.coroutines.ensureActive
 import kotlin.random.Random
 import java.io.File
 import android.graphics.RectF
@@ -56,15 +57,16 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         }
     }
 
-    fun effect(session: Int): CameraEffect {
+    fun effect(session: Int, movie: Boolean = false): CameraEffect {
         val processor = object : SurfaceProcessor {
-            override fun onInputSurface(request: SurfaceRequest) = input(request, session)
+            override fun onInputSurface(request: SurfaceRequest) = input(request, session, movie)
             override fun onOutputSurface(output: SurfaceOutput) = output(output, session)
         }
-        return object : CameraEffect(CameraEffect.PREVIEW, executor, processor, { onError(session, it) }) {}
+        val targets = if (movie) CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE else CameraEffect.PREVIEW
+        return object : CameraEffect(targets, executor, processor, { onError(session, it) }) {}
     }
 
-    private fun input(request: SurfaceRequest, session: Int) {
+    private fun input(request: SurfaceRequest, session: Int, movie: Boolean) {
         try {
             check(!closing)
             val current = gpu ?: Gpu().also { gpu = it }
@@ -96,7 +98,12 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                             glViewport(0, 0, output.size.width, output.size.height)
                             draw(current, current.previewProgram, GL_TEXTURE_EXTERNAL_OES, oes, outputMatrix, selected,
                                 minOf(output.size.width, output.size.height), seed=selected.grainSeed ?: grainSeed,
-                                field=if (selected.finish.active) LabSpace.preview(output.size.width, output.size.height) else null)
+                                field=if (selected.finish.active || selected.movieEdges)
+                                    LabSpace.preview(output.size.width, output.size.height) else null,
+                                movieTick = if (movie) (source.timestamp / 41_666_667L).toInt() else 0)
+                            if ((output.targets and CameraEffect.VIDEO_CAPTURE) != 0) {
+                                android.opengl.EGLExt.eglPresentationTimeANDROID(current.display, target, source.timestamp)
+                            }
                             check(eglSwapBuffers(current.display, target)) { "取景输出中断" }
                             onFrame(session)
                             val now = android.os.SystemClock.elapsedRealtime()
@@ -390,7 +397,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
     }
 
     private fun draw(current: Gpu, program: Int, target: Int, image: Int, matrix: FloatArray, selected: FilmRender,
-        shortSide: Int, left: Int = 0, top: Int = 0, seed: Int = 0, raw: Boolean = false, field: LabSpace? = null) {
+        shortSide: Int, left: Int = 0, top: Int = 0, seed: Int = 0, raw: Boolean = false, field: LabSpace? = null, movieTick: Int = 0) {
         glUseProgram(program)
         glActiveTexture(GL_TEXTURE2)
         glBindTexture(GL_TEXTURE_2D, current.grainTexture)
@@ -421,7 +428,75 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         glUniform2f(glGetUniformLocation(program,"grainProfile"),grain.clump,grain.chromatic)
         glUniform2f(glGetUniformLocation(program, "grainOrigin"), left.toFloat(), top.toFloat())
         labUniforms.bind(program,selected,seed,field)
+        // The defects and rebate stay still during a take, while grain changes with frame time.
+        glUniform1ui(glGetUniformLocation(program, "movieTick"), movieTick)
+        glUniform1i(glGetUniformLocation(program, "rebateImage"), 3)
+        val strip = !raw && selected.movieEdges && field != null && program == current.previewProgram
+        glUniform1i(glGetUniformLocation(program, "withRebate"), if (strip) 1 else 0)
+        if (strip) {
+            glUniformMatrix3fv(glGetUniformLocation(program,"labSpace"), 1, false, field.columns, 0)
+            current.bindRebate(selected.film, field.aspect)
+        }
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    /** Run the entire export on this renderer's own GL thread. The UI never queues bitmaps. */
+    internal suspend fun exportMovie(context: android.content.Context, source: android.net.Uri, look: FilmRender,
+        keepAudio: Boolean, progress: (Int) -> Unit): android.net.Uri {
+        val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
+        return kotlin.coroutines.suspendCoroutine { done ->
+            val accepted = handler.post {
+                done.resumeWith(runCatching {
+                    job.ensureActive()
+                    check(!closing)
+                    val current = gpu ?: Gpu().also { gpu = it }
+                    current.use(current.buffer)
+                    val oes = texture(GL_TEXTURE_EXTERNAL_OES)
+                    val input = SurfaceTexture(oes)
+                    val surface = Surface(input)
+                    val frames = java.util.concurrent.Semaphore(0)
+                    // The codec loop blocks this handler, so dispatch frame notifications separately.
+                    input.setOnFrameAvailableListener({ frames.release() }, Handler(android.os.Looper.getMainLooper()))
+                    var target = EGL_NO_SURFACE
+                    try {
+                        transcodeMovie(context, source, keepAudio, job, progress, surface,
+                            attach = { encoder ->
+                                target = eglCreateWindowSurface(current.display, current.config, encoder, intArrayOf(EGL_NONE), 0)
+                                check(target != EGL_NO_SURFACE)
+                                current.use(target)
+                            },
+                            drawFrame = { w, h, pts, rotation, turn ->
+                                check(frames.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS)) { "Decoder stalled" }
+                                input.updateTexImage()
+                                input.getTransformMatrix(inputMatrix)
+                                if (turn) {
+                                    // Store a counter-clockwise frame and let the MP4 matrix undo the turn.
+                                    android.opengl.Matrix.translateM(inputMatrix, 0, 0f, 1f, 0f)
+                                    android.opengl.Matrix.rotateM(inputMatrix, 0, -90f, 0f, 0f, 1f)
+                                }
+                                glViewport(0, 0, w, h)
+                                draw(current, current.previewProgram, GL_TEXTURE_EXTERNAL_OES, oes, inputMatrix,
+                                    look, minOf(w, h), seed = look.grainSeed ?: grainSeed,
+                                    field = if (look.finish.active || look.movieEdges) LabSpace.movie(w, h, rotation) else null,
+                                    movieTick = (pts / 41_667L).toInt())
+                                check(android.opengl.EGLExt.eglPresentationTimeANDROID(current.display, target, pts * 1000L))
+                                check(eglSwapBuffers(current.display, target)) { "Video encoder unavailable" }
+                            },
+                            detach = {
+                                current.use(current.buffer)
+                                if (target != EGL_NO_SURFACE) eglDestroySurface(current.display, target)
+                                target = EGL_NO_SURFACE
+                            })
+                    } finally {
+                        input.setOnFrameAvailableListener(null)
+                        surface.release()
+                        input.release()
+                        deleteTextures(oes)
+                    }
+                })
+            }
+            if (!accepted) done.resumeWith(Result.failure(java.util.concurrent.CancellationException()))
+        }
     }
 
     fun close() = executor.execute {
@@ -448,8 +523,11 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
             check(eglInitialize(display, IntArray(1), 0, IntArray(1), 0))
             val matches = arrayOfNulls<android.opengl.EGLConfig>(1)
             val size = IntArray(1)
-            check(eglChooseConfig(display, intArrayOf(EGL_RENDERABLE_TYPE, 0x40, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT or EGL_WINDOW_BIT,
-                EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE), 0, matches, 0, 1, size, 0))
+            val attrs = intArrayOf(EGL_RENDERABLE_TYPE, 0x40, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT or EGL_WINDOW_BIT,
+                EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8)
+            fun choose(extra: IntArray) = eglChooseConfig(display, attrs + extra + EGL_NONE, 0, matches, 0, 1, size, 0) && size[0] > 0
+            // EGL_RECORDABLE_ANDROID. Keep preview support on drivers lacking the attribute.
+            check(choose(intArrayOf(0x3142, 1)) || choose(intArrayOf()))
             checkNotNull(matches[0])
         }
         private val context = eglCreateContext(display, config, EGL_NO_CONTEXT, intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE), 0)
@@ -457,6 +535,23 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
         val previewProgram: Int
         val stillProgram: Int
         val grainTexture: Int
+        private val plates = linkedMapOf<Pair<String, Int>, Int>()
+        fun bindRebate(film: Film, aspect: Float) {
+            glActiveTexture(GL_TEXTURE3)
+            try {
+                val key = film.key to (aspect * 1000).toInt()
+                val plate = plates.getOrPut(key) {
+                    if (plates.size >= 2) plates.remove(plates.keys.first())?.let { deleteTextures(it) }
+                    val bitmap = movieStrip(film, aspect)
+                    try {
+                        texture(GL_TEXTURE_2D).also {
+                            android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0)
+                        }
+                    } finally { bitmap.recycle() }
+                }
+                glBindTexture(GL_TEXTURE_2D, plate)
+            } finally { glActiveTexture(GL_TEXTURE0) }
+        }
         var meterReadback: MeterReadback? = null
         init {
             use(buffer)
@@ -525,6 +620,9 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                 uniform vec2 grainProfile;
                 uniform highp uint grainSeed;
                 uniform bool meterOnly;
+                uniform bool withRebate;
+                uniform highp sampler2D rebateImage;
+                uniform highp uint movieTick;
                 uniform float lookStrength;
                 in vec2 uv;
                 out vec4 pixel;
@@ -533,7 +631,7 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                 }
                 $labShader
                 uint siteBits(ivec2 cell,uint salt) {
-                    return mixBits(uint(cell.x)*0x9e3779b9u ^ uint(cell.y)*0x85ebca6bu ^ salt ^ grainSeed);
+                    return mixBits(uint(cell.x)*0x9e3779b9u ^ uint(cell.y)*0x85ebca6bu ^ salt ^ grainSeed ^ mixBits(movieTick));
                 }
                 float poissonSite(ivec2 cell,uint salt,int row,float rate) {
                     uint bits=siteBits(cell,salt);
@@ -558,6 +656,10 @@ class LutRenderer(private val cubeFor: (Film) -> Cube, private val onError: (Int
                 void main() {
                     vec3 incoming = texture(cameraImage, uv).rgb;
                     if (meterOnly) { pixel = vec4(incoming, 1.); return; }
+                    if (withRebate) {
+                        vec4 rail = texture(rebateImage, (labSpace * vec3(gl_FragCoord.xy, 1.)).xy);
+                        if (rail.a > .5) { pixel = vec4(rail.rgb, 1.); return; }
+                    }
                     float edge = float(textureSize(lutImage, 0).x);
                     vec3 coord = (clamp(incoming, 0., 1.)*(edge-1.)+.5)/edge;
                     vec3 color = mix(incoming, texture(lutImage, coord).rgb, lookStrength);

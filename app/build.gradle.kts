@@ -13,8 +13,8 @@ android {
         minSdk = 30
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = if (k80Compat) 2 else 40
-        versionName = if (k80Compat) "0.3.10-k80.2" else "0.3.10-cube.24"
+        versionCode = if (k80Compat) 2 else 41
+        versionName = if (k80Compat) "0.3.10-k80.2" else "0.3.10-cube.25"
         resValue("string", "app_name", if (k80Compat) "Curtayn K80 Compat" else "Curtayn CUBE")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
@@ -41,6 +41,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraX")
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
+    implementation("androidx.camera:camera-video:$cameraX")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.compose.foundation:foundation")

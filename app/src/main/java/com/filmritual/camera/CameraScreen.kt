@@ -85,14 +85,21 @@ fun CameraScreen(app: MainActivity) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 1.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.curtayn_emblem), null,
-                        Modifier.size(34.dp).clip(shape).background(colorResource(R.color.curtayn_steel_background)))
+                    MovieModeButton(app, shutterBlocked)
                     Spacer(Modifier.width(9.dp))
-                    FilmText(stringResource(R.string.app_name), Modifier.weight(1f), color = Color(0xffe0eaf0),
-                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .65.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Control("设置", { settings = true }, selected = settings)
+                    if (app.movie.enabled) {
+                        MovieHeader(app, Modifier.weight(1f))
+                    } else {
+                        BoxWithConstraints(Modifier.weight(1f)) {
+                            val full = maxWidth >= 137.dp
+                            FilmText(if (full) stringResource(R.string.app_name) else "CUBE",
+                                color = Color(0xffe0eaf0), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Control("设置", { settings = true }, selected = settings, enabled = !app.movie.busy)
                     Spacer(Modifier.width(5.dp))
-                    Control("关于", { info = true }, selected = info)
+                    Control("关于", { info = true }, selected = info, enabled = !app.movie.busy)
                 }
                 if (app.packageName == "org.codeaurora.snapcam") CameraProbePanel(app.camera, app.permitted,
                     app.roll.phase == Phase.CAPTURING || app.importingCubes || app.deleteCubeBusy,
@@ -103,11 +110,14 @@ fun CameraScreen(app: MainActivity) {
                         Viewfinder(app,textures,Modifier.weight(1f))
                         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = availableHeight * if (app.picker != null) .66f else .56f)
                             .verticalScroll(rememberScrollState()).testTag("shooting-controls")) {
-                            if (app.picker != null) FilmDeck(app) { original = it } else ShootingDeck(app,textures)
+                            if (app.movie.enabled) MovieDeck(app) else if (app.picker != null) FilmDeck(app) { original = it } else ShootingDeck(app,textures)
                         }
                     }
                 }
             }
+        }
+        BackHandler(app.movie.enabled && !shutterBlocked) {
+            if (app.movie.busy) app.movie.stop() else app.changeMovieMode(false)
         }
         if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum, app::photosDeleted, app)
         if (settings) CompositionLocalProvider(LocalSettings provides true) { SettingsDialog(app) { settings = false } }
@@ -129,14 +139,15 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
     LaunchedEffect(app.flash) { if (app.flash > 0) { flash = true; delay(85); flash = false } }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val lip = 1.dp
-        val opening = minOf(maxWidth - lip * 2, (maxHeight - lip * 2) * .75f)
+        val aspect = if (app.movie.enabled) 9f / 16f else .75f
+        val opening = minOf(maxWidth - lip * 2, (maxHeight - lip * 2) * aspect)
         val glass = RoundedCornerShape(5.dp)
         if (opening > 0.dp) {
-            Box(Modifier.size(opening + lip * 2, opening / .75f + lip * 2)
+            Box(Modifier.size(opening + lip * 2, opening / aspect + lip * 2)
                 .viewfinderBezel(app.shutter.finish, textures).padding(lip)) {
                 Box(Modifier.fillMaxSize().testTag("live-opening").clip(glass).background(Color(0xff070809))) {
                     AndroidView(factory = { app.preview }, modifier = Modifier.matchParentSize())
-                    if (app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
+                    if (!app.movie.enabled && app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
                     val spot = if (app.camera.ready && app.camera.metering != MeteringStatus.SYSTEM && app.meteringMode == MeteringMode.SPOT) {
                         MeteringMode.SPOT.zones(app.meteringSpot, 1).first()
                     } else null

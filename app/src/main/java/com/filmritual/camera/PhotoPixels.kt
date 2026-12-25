@@ -54,6 +54,7 @@ internal class PhotoPixels private constructor(
     fun borrowed() = PhotoPixels(null, checkNotNull(bitmap), transform, ownsBitmap = false)
 
     companion object {
+        fun movieFrame(frame: Bitmap) = PhotoPixels(null, frame, PhotoTransform(), ownsBitmap = false)
         @Suppress("DEPRECATION")
         fun open(file: File, original: ExifInterface?, preview: Boolean): PhotoPixels {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

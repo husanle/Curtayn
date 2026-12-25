@@ -33,7 +33,7 @@ internal fun DevelopControls(app: MainActivity) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LabPanel(language: UiLanguage, lab: LabFinish, frame: Int, change: (LabFinish) -> Unit,
-                      grain: Float, setGrain: (Float) -> Unit, grainLimit: Float = 2f) {
+                      grain: Float, setGrain: (Float) -> Unit, grainLimit: Float = 2f, movie: Boolean = false) {
     val zh = language == UiLanguage.ZH
     fun t(c: String, e: String) = if (zh) c else e
     fun LabFault.title() = t(this.zh, en)
@@ -44,7 +44,7 @@ internal fun LabPanel(language: UiLanguage, lab: LabFinish, frame: Int, change: 
         FlowRow(horizontalArrangement=gap, verticalArrangement=gap) {
             Control(t("冲洗缺陷","Defects"), { grainTab = false }, !grainTab)
             Control(t("颗粒","Grain"), { grainTab = true }, grainTab)
-            Control(if (lab.fixed == null) t("逐张随机","Per shot") else t("已锁定","Locked"),
+            Control(if (lab.fixed != null) t("已锁定","Locked") else if (movie) t("每段随机","Per clip") else t("逐张随机","Per shot"),
                 { change(lab.copy(fixed = if (lab.fixed == null) frame else null)) }, lab.fixed != null)
         }
         if (grainTab) {
@@ -112,7 +112,8 @@ internal fun LabPanel(language: UiLanguage, lab: LabFinish, frame: Int, change: 
                 }
             }
         }
-        FilmText(if (lab.fixed == null) t("每张独立随机，点「逐张随机」锁定本次。","Tap Per shot to keep this pattern.")
+        FilmText(if (movie) t("同一段视频保持同一组缺陷。锁定后可沿用这组纹理。","Defects stay stable throughout the clip. Lock to reuse this pattern.")
+            else if (lab.fixed == null) t("每张独立随机，点「逐张随机」锁定本次。","Tap Per shot to keep this pattern.")
             else t("后续照片沿用本次纹理，点「已锁定」恢复随机。","Tap Locked to resume per-shot variation."),
             color=paper,fontSize=12.sp)
     }

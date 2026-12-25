@@ -55,6 +55,20 @@ class CameraPipeline(
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var capture: ImageCapture? = null
+    private var movieMode = false
+    private var video: androidx.camera.video.VideoCapture<androidx.camera.video.Recorder>? = null
+
+    internal fun setMovieMode(enabled: Boolean) {
+        if (closed || captureInProgress || enabled == movieMode) return
+        movieMode = enabled
+        val target = state.current ?: mainLens ?: if (provider != null) 0 else return
+        switchTo(target, force = true, frameMm = framing.mm)
+    }
+
+    internal fun recordingOutput(): androidx.camera.video.Recorder? {
+        if (closed || !movieMode || !state.ready || !opticalLock.confirmed) return null
+        return video?.apply { targetRotation = deviceRotation }?.output
+    }
     private var activeCapabilities: CaptureCapabilities? = null
     private var nativeCapture: java.io.Closeable? = null
     private val fullSensorBackend: CaptureBackend = Camera2CaptureBackend(context)
@@ -123,7 +137,7 @@ class CameraPipeline(
         if (serial != null && token == frameGeneration && serial >= frameGoal && frameNoticePending.compareAndSet(false, true)) {
             main.execute {
                 frameNoticePending.set(false)
-                if (!closed && generation == token && capture != null && !zoomPending && opticalLock.confirmed && heartbeat.snapshot().frames >= frameGoal) {
+                if (!closed && generation == token && (capture != null || video != null) && !zoomPending && opticalLock.confirmed && heartbeat.snapshot().frames >= frameGoal) {
                     frameGoal = Long.MAX_VALUE
                     previewReady = true
                     state.current?.let { lastReady = it }
@@ -505,7 +519,7 @@ class CameraPipeline(
             opticalLock = lock
             frameReadings.evictAll()
             frameGeneration = -1; frameGoal = Long.MAX_VALUE
-            camera = null; metering.bind(null); capture = null; active = null
+            camera = null; metering.bind(null); capture = null; video = null; active = null
             val token = ++generation
             heartbeat.begin(token, SystemClock.elapsedRealtime())
             frameNoticePending.set(false)
@@ -516,7 +530,7 @@ class CameraPipeline(
             val selector = CameraSelector.Builder().addCameraFilter { infos -> infos.filter { Camera2CameraInfo.from(it).cameraId == selected.parent } }
                 .apply { selected.physical?.let { setPhysicalCameraId(it) } }.build()
             val previewSelector = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .setAspectRatioStrategy(if (movieMode) AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY else AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             if (profile != LensCaptureProfile.FULL) previewSelector
                 .setAllowedResolutionMode(ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
                 .setResolutionStrategy(ResolutionStrategy(profile.previewSize ?: Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
@@ -597,10 +611,16 @@ class CameraPipeline(
                     }.build())
             recordLensEvent("request=${selected.parent}/${selected.physical ?: "auto"} targetJpeg=${supportedJpeg?.maxByOrNull { it.width.toLong() * it.height } ?: "CameraX maximum"} preview=$profile staging=$staging maximum=${capabilities.target}")
             selected.physical?.let { Camera2Interop.Extender(stillBuilder).setPhysicalCameraId(it) }
-            val still = stillBuilder.build()
-            val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(still).addEffect(renderer.effect(token)).build()
+            // Bind exactly one capture use case. Photo sessions keep the original high-res selector.
+            val still = if (movieMode) null else stillBuilder.build()
+            val clip = if (movieMode) movieCapture(profile != LensCaptureProfile.FULL).also {
+                it.targetRotation = deviceRotation
+            } else null
             frameGeneration = token
             runCatching {
+                val group = UseCaseGroup.Builder().addUseCase(preview)
+                    .addUseCase(still ?: checkNotNull(clip))
+                    .addEffect(renderer.effect(token, clip != null)).build()
                 source.unbindAll()
                 source.bindToLifecycle(lifecycle, selector, group)
             }.onSuccess {
@@ -609,8 +629,8 @@ class CameraPipeline(
                 val physicalLimit = selected.physical?.let { id -> runCatching {
                     context.getSystemService(CameraManager::class.java).getCameraCharacteristics(id).get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE)
                 }.getOrNull() }
-                metering.bind(it, physicalLimit); active = selected; capture = still;activeCapabilities=capabilities
-                show(state.copy(stillSize = still.resolutionInfo?.resolution,
+                metering.bind(it, physicalLimit); active = selected; capture = still; video = clip; activeCapabilities = capabilities
+                show(state.copy(stillSize = still?.resolutionInfo?.resolution,
                     maximumSize = capabilities.target?.size ?: requestedJpegMaximum,
                     maximumMode = capabilities.target?.let { target -> "${target.mode}/${if(target.format==ImageFormat.JPEG)"JPEG" else "YUV"}" }.orEmpty(),
                     photoRotation = it.cameraInfo.getSensorRotationDegrees(view.display?.rotation ?: android.view.Surface.ROTATION_0)))

@@ -71,7 +71,7 @@ private fun matchesLookQuery(keywords: String, query: String) =
 
 @Composable
 internal fun ImportLookPicker(app: MainActivity, choices: List<Film>, current: Film, modifier: Modifier,
-    session: PhotoImport, source: Uri, onPick: (Film) -> Unit) {
+    session: PhotoImport?, source: Uri?, onPick: (Film) -> Unit) {
     val entries = remember(choices) {
         choices.map(::ImportLook)
     }
@@ -194,10 +194,10 @@ internal fun ImportLookPicker(app: MainActivity, choices: List<Film>, current: F
                     Column(Modifier.clip(shape).background(deck).border(if (selected) 2.dp else 1.dp, if (selected) brass else line, shape)
                         .testTag("look:" + look.film.key)
                         .selectable(selected, role = Role.RadioButton) { onPick(look.film) }) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1.40f).background(Color.Black), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().then(if (source == null) Modifier.height(46.dp) else Modifier.aspectRatio(1.40f)).background(Color.Black), contentAlignment = Alignment.Center) {
                             val thumbnail by produceState<android.graphics.Bitmap?>(null, source, look.film.key) {
                                 try {
-                                    value = session.thumbnail(source, look.film)
+                                    if (session != null && source != null) value = session.thumbnail(source, look.film)
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {

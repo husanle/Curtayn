@@ -59,6 +59,9 @@ internal class PhotoImport(private val context: Context, private val renderer: L
     @Volatile private var previewSource: Pair<Uri, PhotoPixels>? = null
 
     // A contact sheet always compares the same source, at full LUT strength and without borders.
+    fun setMovieFrame(key: Uri, frame: Bitmap) {
+        previewSource = key to PhotoPixels.movieFrame(frame)
+    }
     private val thumbnailLock = Mutex()
     private val thumbnails = LruCache<Pair<Uri, String>, Bitmap>(32)
 

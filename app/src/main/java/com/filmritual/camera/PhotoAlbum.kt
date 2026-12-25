@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,22 +57,27 @@ internal fun curtaynPhotoDirectory(context: Context): String = when (context.pac
 
 /** Android 10+ grants access to this app's own MediaStore images without a broad library permission. */
 internal fun readOwnAlbum(context: Context): List<AlbumPhoto> {
-    val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-    val result = mutableListOf<AlbumPhoto>()
-    context.contentResolver.query(images, arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME),
-        "${MediaStore.Images.Media.IS_PENDING} = 0 AND ${MediaStore.Images.Media.RELATIVE_PATH} = ?",
-        arrayOf(curtaynPhotoDirectory(context) + "/"),
-        "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC")?.use { cursor ->
-        val id = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-        val name = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
-        while (cursor.moveToNext()) result += AlbumPhoto(ContentUris.withAppendedId(images, cursor.getLong(id)), cursor.getString(name).orEmpty())
+    val rows = mutableListOf<Pair<Long, AlbumPhoto>>()
+    fun read(collection: Uri, directory: String) {
+        val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.RELATIVE_PATH)
+        context.contentResolver.query(collection, fields, "is_pending = 0 AND relative_path = ?",
+            arrayOf("$directory/"), "date_added DESC, _id DESC")?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (cursor.getString(3)?.trimEnd('/') != directory) continue
+                rows += cursor.getLong(2) to AlbumPhoto(ContentUris.withAppendedId(collection, cursor.getLong(0)),
+                    cursor.getString(1).orEmpty())
+            }
+        }
     }
-    return result
+    read(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, curtaynPhotoDirectory(context))
+    read(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, movieDirectory(context))
+    return rows.sortedByDescending { it.first }.map { it.second }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) -> Unit = {}, app: MainActivity? = null) {
+internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) -> Unit = {}, app: MainActivity? = null, pickOnOpen: Boolean = false) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf<List<AlbumPhoto>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -85,11 +91,47 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
     var consentUris by remember { mutableStateOf(emptyList<Uri>()) }
     val scope = rememberCoroutineScope()
     var sources by remember { mutableStateOf(emptyList<Uri>()) }
+    var opening by rememberSaveable { mutableStateOf(pickOnOpen) }
+    var requestedPicker by rememberSaveable { mutableStateOf(false) }
+    var returnHome by rememberSaveable { mutableStateOf(pickOnOpen) }
+    var movieUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    fun route(requested: List<Uri>) {
+        notice = null
+        scope.launch {
+            val videoCount = withContext(Dispatchers.IO) {
+                requested.count { uri -> uri.isAlbumMovie || runCatching {
+                    context.contentResolver.getType(uri)?.startsWith("video/") == true
+                }.getOrDefault(false) }
+            }
+            when {
+                videoCount > 0 && requested.size != 1 -> notice = "请选择一段视频，或单独选择照片"
+                videoCount == 1 -> movieUri = requested.single()
+                requested.size > MAX_IMPORT -> notice = "一次最多选择 12 张，请重新选择"
+                requested.isNotEmpty() -> sources = requested
+            }
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_IMPORT)) { uris ->
-        val requested = uris.distinct()
-        // ACTION_OPEN_DOCUMENT fallback does not enforce the platform pick limit.
-        if (requested.size > MAX_IMPORT) notice = "一次最多选择 12 张，请重新选择"
-        else if (requested.isNotEmpty()) { sources = requested; notice = null }
+        if (opening && uris.isEmpty()) close()
+        opening = false
+        route(uris.distinct())
+    }
+    val movies = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) { movieUri = uri; notice = null }
+    }
+    fun pickPhotos() {
+        val type = if (opening) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly
+        runCatching { picker.launch(PickVisualMediaRequest(type)) }
+            .onFailure { opening = false; notice = "无法打开选图器" }
+    }
+    if (opening) {
+        LaunchedEffect(Unit) {
+            if (!requestedPicker) {
+                requestedPicker = true
+                pickPhotos()
+            }
+        }
+        return
     }
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) onDeleted(consentUris.toSet())
@@ -104,8 +146,24 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
         checked = checked.intersect(remaining)
         if (selected !in remaining) selected = photos.orEmpty().firstOrNull { it.uri.lastPathSegment == selected?.lastPathSegment }?.uri
     }
+    val clip = movieUri
+    if (app != null && clip != null) {
+        MovieLab(app, clip, { if (returnHome) close() else movieUri = null }) { output, film ->
+            app.lookArrangement.used(film.key)
+            app.movie.last = output
+            movieUri = null
+            returnHome = false
+            selected = output
+            checked = emptySet()
+            selecting = false
+            notice = "已另存视频副本"
+            retry++
+        }
+        return
+    }
     if (app != null && sources.isNotEmpty()) {
-        ImportPhotosDialog(app, sources, { sources = emptyList() }) { result, film ->
+        ImportPhotosDialog(app, sources, { if (returnHome) close() else sources = emptyList() }) { result, film ->
+            returnHome = false
             val total = sources.size
             sources = emptyList()
             selecting = false
@@ -132,18 +190,20 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
             if (!immersive) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Control("相册", { selected = null })
                 Spacer(Modifier.weight(1f))
-                if (app != null && !selecting) {
-                    Control("导入照片", {
-                        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                            .onFailure { notice = "无法打开选图器" }
-                    }, selected = true, enabled = !deleting && app.roll.phase != Phase.CAPTURING && !app.importingCubes && !app.deleteCubeBusy)
-                    Spacer(Modifier.width(6.dp))
-                }
                 if (selected == null) Control(if (selecting) "取消选择" else "选择", {
                     selecting = !selecting; checked = emptySet()
                 }, enabled = !deleting && !photos.isNullOrEmpty())
                 Spacer(Modifier.width(10.dp))
                 Control("关闭", close, enabled = !deleting)
+            }
+            if (app != null && !selecting && selected == null) {
+                Row(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Control("导入照片", ::pickPhotos, selected = true, enabled = !deleting && !app.movie.busy && app.roll.phase != Phase.CAPTURING)
+                    Control("导入视频", {
+                        runCatching { movies.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+                            .onFailure { notice = "无法打开选图器" }
+                    }, enabled = !deleting && !app.movie.busy)
+                }
             }
             if (selecting && selected == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 FilmText("已选择 ${checked.size} / ${photos?.size ?: 0}", Modifier.weight(1f), color = paper, fontSize = 13.sp)
@@ -154,13 +214,14 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
             if (!immersive) notice?.let { FilmText(it, color = brass, fontSize = 12.sp) }
             val current = selected
             if (current != null) {
-                ReviewPhoto(current, Modifier.weight(1f).fillMaxWidth()) { immersive = !immersive }
+                if (current.isAlbumMovie) MoviePlayer(current, Modifier.weight(1f).fillMaxWidth())
+                else ReviewPhoto(current, Modifier.weight(1f).fillMaxWidth()) { immersive = !immersive }
                 if (!immersive) {
                     val index = photos?.indexOfFirst { it.uri == current } ?: -1
                     Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Control("上一张", { photos?.getOrNull(index - 1)?.let { selected = it.uri } }, enabled = index > 0)
-                        if (app != null) Control("影像暗房", { sources = listOf(current) }, enabled = !deleting)
+                        if (app != null) Control("影像暗房", { if (current.isAlbumMovie) movieUri = current else sources = listOf(current) }, enabled = !deleting)
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             FilmText(if (index >= 0) "${index + 1}/${photos?.size}" else "",
                                 color = muted, fontSize = 11.sp, maxLines = 1)
@@ -184,22 +245,25 @@ internal fun PhotoAlbum(start: Uri?, close: () -> Unit, onDeleted: (Set<Uri>) ->
                             onLongClick = { selecting = true; checked = checked + photo.uri },
                             onClick = { if (selecting) checked = if (photo.uri in checked) checked - photo.uri else checked + photo.uri else selected = photo.uri })) {
                         AlbumImage(photo.uri, false, Modifier.fillMaxSize())
+                        if (photo.uri.isAlbumMovie) FilmText("▶  MP4", Modifier.align(Alignment.BottomStart)
+                            .background(ink.copy(alpha = .8f)).padding(4.dp), color = paper, fontSize = 11.sp)
                         if (selecting) FilmText(if (photo.uri in checked) "✓" else "○", Modifier.align(Alignment.TopEnd).background(ink).padding(5.dp), color = brass, fontSize = 19.sp)
                     }
                 }
             }
             if (selecting && selected == null && app != null) {
                 Control("影像暗房", {
-                    if (checked.size > MAX_IMPORT) notice = "一次最多选择 12 张，请重新选择"
-                    else sources = checked.toList()
+                    route(checked.toList())
                 }, enabled = !deleting && checked.isNotEmpty())
             }
             if (selecting && selected == null) Control(if (deleting) "正在删除…" else "删除所选 (${checked.size})",
                 { confirm = checked.toList() }, selected = true, enabled = !deleting && checked.isNotEmpty())
         }
         if (confirm.isNotEmpty()) AlertDialog(onDismissRequest = { if (!deleting) confirm = emptyList() },
-            title = { FilmText("删除照片", color = paper) },
-            text = { FilmText("删除 ${confirm.size} 张照片？此操作无法撤销。", color = paper) },
+            title = { FilmText(if (confirm.any { it.isAlbumMovie }) "删除所选文件" else "删除照片", color = paper) },
+            text = { FilmText(if (confirm.any { it.isAlbumMovie }) {
+                if (app?.uiLanguage == UiLanguage.EN) "Delete ${confirm.size} file(s) permanently?" else "删除 ${confirm.size} 个文件？此操作无法撤销。"
+            } else "删除 ${confirm.size} 张照片？此操作无法撤销。", color = paper) },
             confirmButton = { TextButton({
                 val requested = confirm; confirm = emptyList(); deleting = true; notice = null
                 scope.launch {
