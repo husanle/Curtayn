@@ -143,7 +143,7 @@ internal fun MediaShelf(app: MainActivity) {
                                     caption = medium.caption.takeIf { medium == RecordingMedium.FILM && cardHeight >= 108.dp }) { selected = medium }
                             }
                             if (medium == RecordingMedium.INSTANT) item(key = "darkroom") {
-                                ShelfChoice(app, cardHeight, "duo/filter-glass.png", "影像暗房", "从相册选择 1–12 张照片",
+                                ShelfChoice(app, cardHeight, "duo/filter-glass.png", "影像暗房", "1–12 张照片或 1 段视频",
                                     modifier = Modifier.testTag("home-apply-lut")) { editing = true }
                             }
                         }

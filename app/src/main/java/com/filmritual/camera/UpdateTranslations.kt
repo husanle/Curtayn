@@ -21,7 +21,7 @@ internal val updateTranslations = mapOf(
     "哑光黑" to "Black",
     "暖象牙" to "Ivory",
     "银石灰" to "Stone",
-    "导入照片" to "Import",
+    "导入照片" to "Import photos",
     "选择" to "Select",
     "一次最多选择 12 张，请重新选择" to "Select up to 12 photos and try again",
     "无法打开选图器" to "Photo picker unavailable",

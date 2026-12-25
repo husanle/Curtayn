@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
     internal val quickSetups by lazy { QuickSetupLibrary(preferences) }
     internal var hardwareShutterBlocked = true
     private val volumeShutter by lazy { VolumeShutter({ entered && permitted && libraryReady && !hardwareShutterBlocked && !albumOpen && window.decorView.hasWindowFocus() },
-        { canShoot }, { preFocus() }, { shoot() }) }
+        { if (movie.enabled) camera.ready || movie.busy else canShoot }, { if (!movie.enabled) preFocus() }, { shoot() }) }
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
         if (volumeShutter.handle(event)) true else super.onKeyDown(keyCode, event)
     override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean =
@@ -47,6 +47,17 @@ class MainActivity : ComponentActivity() {
     lateinit var preview: PreviewView
         private set
     private var pipeline: CameraPipeline? = null
+    internal val movie = MovieCapture(this)
+    internal fun changeMovieMode(value: Boolean) {
+        if (movie.busy || picker != null) return
+        movie.mode(value, pipeline)
+        preview.scaleType = if (!movie.enabled && medium == RecordingMedium.INSTANT) PreviewView.ScaleType.FILL_CENTER else PreviewView.ScaleType.FIT_CENTER
+    }
+    internal fun selectMovieLook(film: Film) = movie.select(film, pipeline)
+    internal fun developMovie(value: FilmRender) = movie.update(value, pipeline)
+    internal fun recordMovie() = movie.toggle(pipeline)
+    internal fun openClips() { if (!movie.busy) { albumStart = movie.last; albumOpen = true } }
+
     private var frontCamera = false
     private lateinit var feedback: Feedback
     private lateinit var motion: MotionHint
@@ -178,6 +189,7 @@ class MainActivity : ComponentActivity() {
     internal fun changeLab(value: LabFinish) {
         lab = value
         preferences.edit().putString("labFinish", value.encode()).apply()
+        movie.look?.let { developMovie(it.copy(finish = value)) }
         previewFilm()
     }
 
@@ -194,7 +206,7 @@ class MainActivity : ComponentActivity() {
         private set
     var importError by mutableStateOf<String?>(null)
         private set
-    val busy get() = deleteCubeBusy || directBusy || roll.phase == Phase.CAPTURING
+    val busy get() = movie.busy || deleteCubeBusy || directBusy || roll.phase == Phase.CAPTURING
     val canShoot get() = canExpose(medium, roll.phase, busy, camera.ready) && picker == null && !digitalPicker
     val activeFilm get() = when (medium) {
         RecordingMedium.FILM -> roll.film
@@ -376,7 +388,7 @@ class MainActivity : ComponentActivity() {
             }
         } }.also { cameraPipeline ->
             cameraPipeline.setFrontCamera(frontCamera)
-            cameraPipeline.setFilm(currentRender())
+            cameraPipeline.setFilm(movie.look ?: currentRender())
             cameraPipeline.setMetering(meteringMode, meteringSpot)
             cameraPipeline.setExposureBias(exposureBias)
             cameraPipeline.setCompatibleZoom(compatibleZoom)
@@ -392,7 +404,7 @@ class MainActivity : ComponentActivity() {
         if (motionEnabled) motion.start()
         if (horizonEnabled) horizonSensor.start()
     }
-    override fun onPause() { volumeShutter.reset(); feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
+    override fun onPause() { movie.stop(); volumeShutter.reset(); feedbackPreview?.cancel(); motion.stop(); horizonSensor.stop(); super.onPause() }
     override fun onDestroy() { pipeline?.close(); feedback.close(); super.onDestroy() }
 
     fun chooseLens(equivalent: Int) {
@@ -585,6 +597,7 @@ class MainActivity : ComponentActivity() {
     fun toggleFilmEdges(value: Boolean) {
         filmEdges = value
         preferences.edit().putBoolean("filmEdges", value).apply()
+        movie.look?.let { developMovie(it.copy(movieEdges = value)) }
     }
     fun toggleHaptic(value: Boolean) { haptics = value; preferences.edit().putBoolean("haptics", value).apply() }
     fun toggleMotion(value: Boolean) {
@@ -629,7 +642,7 @@ class MainActivity : ComponentActivity() {
         val available = catalog + looks.filterNot { it.needsAdapter }.map(LutPreset::film)
         return (listOf(activeFilm) + lookArrangement.sort(available, Film::key)).distinctBy(Film::key)
     }
-    private fun previewFilm() { pipeline?.setFilm(currentRender()) }
+    private fun previewFilm() { pipeline?.setFilm(movie.look ?: currentRender()) }
     fun changeFilmGrainAmount(value: Float) {
         if(busy || !value.isFinite())return
         filmGrainAmount=value.coerceIn(0f,2f)
@@ -716,6 +729,7 @@ class MainActivity : ComponentActivity() {
         notice = null
     }
     fun shoot() {
+        if (movie.enabled) { recordMovie(); return }
         if (!canShoot) return
         val captureMedium = medium
         val render = currentRender()
@@ -865,6 +879,7 @@ class MainActivity : ComponentActivity() {
 
     fun returnToMedia() {
         if (busy) return
+        if (movie.enabled) changeMovieMode(false)
         picker = null
         digitalPicker = false
         entered = false
@@ -941,6 +956,7 @@ class MainActivity : ComponentActivity() {
     fun openLast() { albumStart = saved?.uri; albumOpen = true }
     fun closeAlbum() { albumOpen = false; albumStart = null }
     fun photosDeleted(uris: Set<Uri>) {
+        if (movie.last in uris) movie.last = null
         if (saved?.uri in uris) saved = null
         if (instantSaved?.uri in uris) instantSaved = null
         if (albumStart in uris) albumStart = null

@@ -91,26 +91,37 @@ fun CameraScreen(app: MainActivity) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 1.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.curtayn_emblem), null,
-                        Modifier.size(34.dp).clip(shape).background(colorResource(R.color.curtayn_steel_background)))
+                    MovieModeButton(app, shutterBlocked)
                     Spacer(Modifier.width(9.dp))
-                    FilmText(stringResource(R.string.app_name), Modifier.weight(1f), color = Color(0xffe0eaf0),
-                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .4.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (app.movie.enabled) {
+                        MovieHeader(app, Modifier.weight(1f))
+                    } else {
+                        BoxWithConstraints(Modifier.weight(1f)) {
+                            val full = maxWidth >= 107.dp
+                            FilmText(if (full) stringResource(R.string.app_name) else "Duo",
+                                color = Color(0xffe0eaf0), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     Row(Modifier.widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 54.dp).coerceIn(200.dp, 300.dp)).horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically) {
+                    if (!app.movie.enabled) {
                     SaveQuickSetupControl(app)
                     Spacer(Modifier.width(5.dp))
                     Control("介质", app::returnToMedia, enabled = !app.busy)
                     Spacer(Modifier.width(5.dp))
-                    Control("设置", { settings = true }, selected = settings)
+                    }
+                    Control("设置", { settings = true }, selected = settings, enabled = !app.movie.busy)
                     Spacer(Modifier.width(5.dp))
-                    Control("关于", { info = true }, selected = info)
+                    Control("关于", { info = true }, selected = info, enabled = !app.movie.busy)
                     }
                 }
                 AdaptiveCameraWorkspace(app, textures, Modifier.weight(1f)) { original = it }
 
             }
+        }
+        BackHandler(app.movie.enabled && !shutterBlocked) {
+            if (app.movie.busy) app.movie.stop() else app.changeMovieMode(false)
         }
         if (app.albumOpen) PhotoAlbum(app.albumStart, app::closeAlbum, app::photosDeleted, app)
         if (settings) CompositionLocalProvider(LocalSettings provides true) { SettingsDialog(app) { settings = false } }
@@ -128,7 +139,7 @@ fun CameraScreen(app: MainActivity) {
 private fun AdaptiveCameraWorkspace(app: MainActivity, textures: BodyTextures?, modifier: Modifier, original: (Film) -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth().testTag("camera-workspace")) {
         val picking = app.picker != null || app.digitalPicker
-        val instantDeck = !picking && app.medium == RecordingMedium.INSTANT
+        val instantDeck = !app.movie.enabled && !picking && app.medium == RecordingMedium.INSTANT
         // Wide screens may need more than the usual 56% for the whole instant body.
         // Leave space for the finder and shrink the deck proportionally when necessary.
         val controlsHeight = if (instantDeck) maxOf(maxHeight * .56f, maxHeight - 144.dp)
@@ -143,6 +154,7 @@ private fun AdaptiveCameraWorkspace(app: MainActivity, textures: BodyTextures?, 
                 .verticalScroll(rememberScrollState()).testTag("controls-scroll")) {
                 Box(Modifier.fillMaxWidth().testTag("shooting-controls")) {
                     when {
+                        app.movie.enabled -> MovieDeck(app)
                         app.picker != null -> FilmDeck(app, original)
                         app.digitalPicker -> DigitalLookDeck(app)
                         app.medium == RecordingMedium.FILM -> ShootingDeck(app, textures)
@@ -165,7 +177,7 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val instant = app.medium == RecordingMedium.INSTANT
         val format = app.instantCamera.format
-        val aspect = if (instant) format.imageAspect else .75f
+        val aspect = if (app.movie.enabled) 9f / 16f else if (instant) format.imageAspect else .75f
         val opening = minOf(maxWidth - 2.dp, (maxHeight - 2.dp) * aspect)
         val lip = 1.dp
         val topLip = lip
@@ -179,7 +191,7 @@ private fun Viewfinder(app: MainActivity, textures: BodyTextures?, modifier: Mod
                 Box(Modifier.fillMaxSize().testTag("live-opening")
                     .clip(glass).background(Color(0xff070809))) {
                     AndroidView(factory = { app.preview }, modifier = Modifier.matchParentSize())
-                    if (app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
+                    if (!app.movie.enabled && app.imprintStyle != ImprintStyle.OFF) ImprintPreview(app, Modifier.matchParentSize())
                     val spot = if (app.camera.ready && app.camera.metering != MeteringStatus.SYSTEM && app.meteringMode == MeteringMode.SPOT) {
                         MeteringMode.SPOT.zones(app.meteringSpot, 1).first()
                     } else null

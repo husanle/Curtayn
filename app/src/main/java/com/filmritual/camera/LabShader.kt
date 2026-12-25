@@ -11,6 +11,21 @@ internal class LabSpace(matrix: Matrix, width: Float, height: Float) {
         floatArrayOf(it[0], it[3], 0f, it[1], it[4], 0f, it[2], it[5], 1f)
     }
     companion object {
+        // Decoder frames are unrotated. Compute display coordinates before muxer rotation.
+        fun movie(w: Int, h: Int, rotation: Int): LabSpace {
+            val transform = Matrix().apply {
+                setScale(1f, -1f)
+                postTranslate(0f, h.toFloat())
+                postRotate(rotation.toFloat())
+                when (rotation) {
+                    90 -> postTranslate(h.toFloat(), 0f)
+                    180 -> postTranslate(w.toFloat(), h.toFloat())
+                    270 -> postTranslate(0f, w.toFloat())
+                }
+            }
+            return if (rotation == 90 || rotation == 270) LabSpace(transform, h.toFloat(), w.toFloat())
+                else LabSpace(transform, w.toFloat(), h.toFloat())
+        }
         fun preview(w: Int, h: Int) = LabSpace(Matrix().apply {
             setScale(1f,-1f)
             postTranslate(0f,h.toFloat())
