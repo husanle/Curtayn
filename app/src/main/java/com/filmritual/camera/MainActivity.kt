@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity() {
         private set
     var hapticStrength by mutableStateOf(.84f)
         private set
+    var edgeStyle by mutableStateOf(EdgeStyle.AUTO)
+        private set
     var filmEdges by mutableStateOf(false)
         private set
     private var audioState by mutableStateOf(true)
@@ -306,6 +308,7 @@ class MainActivity : ComponentActivity() {
         haptics = preferences.getBoolean("haptics", true)
         hapticStrength = preferences.getFloat("hapticStrength", .84f).coerceIn(.35f, 1f)
         filmEdges = preferences.getBoolean("filmEdges", false)
+        edgeStyle = enumOr(preferences.getString("edgeStyle", null), EdgeStyle.AUTO)
         feedback.intensity = hapticStrength
         audio = preferences.getBoolean("audio", true)
         motionEnabled = preferences.getBoolean("motion", true)
@@ -597,7 +600,21 @@ class MainActivity : ComponentActivity() {
     fun toggleFilmEdges(value: Boolean) {
         filmEdges = value
         preferences.edit().putBoolean("filmEdges", value).apply()
-        movie.look?.let { developMovie(it.copy(movieEdges = value)) }
+        movie.look?.takeIf { it.followMedium }?.let { developMovie(it.movieBorder(null, captureFrame())) }
+    }
+
+    fun chooseEdgeStyle(value: EdgeStyle) {
+        edgeStyle = value
+        preferences.edit().putString("edgeStyle", value.name).apply()
+        movie.look?.let { developMovie(it.copy(edgeStyle = value)) }
+    }
+
+    internal fun captureFrame(): FrameType = automaticFrame(filmEdges, medium == RecordingMedium.INSTANT, medium == RecordingMedium.SD)
+
+    internal fun importFrame(film: Film): FrameType {
+        val route = metadata(film)?.medium
+        return automaticFrame(filmEdges, route == RecordingMedium.INSTANT || film.type.contains("即显"),
+            route == RecordingMedium.SD || film.type.contains("数码"))
     }
     fun toggleHaptic(value: Boolean) { haptics = value; preferences.edit().putBoolean("haptics", value).apply() }
     fun toggleMotion(value: Boolean) {
@@ -635,7 +652,7 @@ class MainActivity : ComponentActivity() {
                 instantFormat = instantCamera.format, instantRotation = camera.deviceRotation * 90, printStock = printStock)
             RecordingMedium.SD -> FilmRender(selected, 100, digitalStrength, digitalGrain)
         }
-        return look.copy(finish = lab, grainSeed = frameSeed)
+        return look.copy(finish = lab, grainSeed = frameSeed, edgeStyle = edgeStyle)
     }
     internal fun importRenderer() = LutRenderer(library::cube, { _, _ -> }, {})
     internal fun importLooks(): List<Film> {
@@ -739,7 +756,7 @@ class MainActivity : ComponentActivity() {
         val useHaptics = haptics
         val useAudio = audio
         notice = null
-        val edge = filmEdgeFor(captureMedium, filmEdges, render.film, roll.frames + 1)
+        val edge = filmEdgeFor(captureMedium, filmEdges, render.film, roll.frames + 1, render.edgeStyle)
         val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness, imprintOffsetX, imprintOffsetY) }
         val accepted = pipeline?.shoot(render, edge, imprint, {
             flash++

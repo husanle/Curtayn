@@ -31,10 +31,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-internal enum class ImportFrame(val title: String) {
-    NONE("无边框"), FILM("35mm 齿孔"), INSTANT("拍立得相纸")
-}
-
 @Composable
 internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: () -> Unit,
     complete: (BatchResult, Film) -> Unit) {
@@ -47,11 +43,9 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
     val pickerState = rememberSaveableStateHolder()
     var stock by remember { mutableStateOf(original.printStock) }
     var format by remember { mutableStateOf(original.instantFormat) }
-    var frame by remember { mutableStateOf(when {
-        original.instantFrame -> ImportFrame.INSTANT
-        app.medium == RecordingMedium.FILM && app.filmEdges -> ImportFrame.FILM
-        else -> ImportFrame.NONE
-    }) }
+    var border by remember { mutableStateOf<FrameType?>(null) }
+    var edgeStyle by remember { mutableStateOf(original.edgeStyle) }
+    val frame = border ?: if (film == original.film) app.captureFrame() else app.importFrame(film)
     var index by remember { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf(false) }
     var compare by remember { mutableStateOf(false) }
@@ -64,9 +58,9 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
     var grain by remember { mutableFloatStateOf(original.grainAmount) }
     val labTitle = if (app.uiLanguage == UiLanguage.ZH) "冲洗" else "Lab"
     val style = ImportStyle(original.copy(film = film, strength = strength, finish = lab, grainAmount = grain,
-        instantFrame = frame == ImportFrame.INSTANT, printStock = stock, instantFormat = format,
+        edgeStyle = edgeStyle, instantFrame = frame == FrameType.INSTANT, printStock = stock, instantFormat = format,
         iso = if (film == original.film || app.medium == RecordingMedium.SD) original.iso else film.iso),
-        perforated = frame == ImportFrame.FILM)
+        perforated = frame == FrameType.FILM)
     var preview by remember(index) { mutableStateOf<Bitmap?>(null) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(style, index, running) {
@@ -158,13 +152,11 @@ internal fun ImportPhotosDialog(app: MainActivity, sources: List<Uri>, cancel: (
                         FilmText("${(strength * 100).roundToInt()}%", Modifier.width(54.dp), color = paper)
                         Slider(strength, { strength = it; compare = false }, Modifier.weight(1f))
                     }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ImportFrame.entries.forEach { option ->
-                            Control(option.title, { frame = option; compare = false }, selected = frame == option)
-                        }
+                    FramePicker(app.uiLanguage, border, frame) { border = it; compare = false }
+                    if (frame == FrameType.FILM) {
+                        EdgePicker(app.uiLanguage, film, edgeStyle) { edgeStyle = it; compare = false }
                     }
-                    if (frame == ImportFrame.INSTANT) {
+                    if (frame == FrameType.INSTANT) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             InstantFormat.entries.forEach { size ->

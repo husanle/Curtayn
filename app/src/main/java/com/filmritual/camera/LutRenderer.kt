@@ -98,7 +98,7 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
                             glViewport(0, 0, output.size.width, output.size.height)
                             draw(current, current.previewProgram, GL_TEXTURE_EXTERNAL_OES, oes, outputMatrix, selected,
                                 minOf(output.size.width, output.size.height), seed=selected.grainSeed ?: grainSeed,
-                                field=if (selected.finish.active || selected.movieEdges)
+                                field=if (selected.finish.active || selected.hasMovieBorder)
                                     LabSpace.preview(output.size.width, output.size.height) else null,
                                 movieTick = if (movie) (source.timestamp / 41_666_667L).toInt() else 0)
                             if ((output.targets and CameraEffect.VIDEO_CAPTURE) != 0) {
@@ -435,11 +435,11 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
         // The defects and rebate stay still during a take, while grain changes with frame time.
         glUniform1ui(glGetUniformLocation(program, "movieTick"), movieTick)
         glUniform1i(glGetUniformLocation(program, "rebateImage"), 3)
-        val strip = !raw && selected.movieEdges && field != null && program == current.previewProgram
+        val strip = !raw && selected.hasMovieBorder && field != null && program == current.previewProgram
         glUniform1i(glGetUniformLocation(program, "withRebate"), if (strip) 1 else 0)
         if (strip) {
             glUniformMatrix3fv(glGetUniformLocation(program,"labSpace"), 1, false, field.columns, 0)
-            current.bindRebate(selected.film, field.aspect)
+            current.bindRebate(selected, field.aspect)
         }
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
     }
@@ -481,7 +481,7 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
                                 glViewport(0, 0, w, h)
                                 draw(current, current.previewProgram, GL_TEXTURE_EXTERNAL_OES, oes, inputMatrix,
                                     look, minOf(w, h), seed = look.grainSeed ?: grainSeed,
-                                    field = if (look.finish.active || look.movieEdges) LabSpace.movie(w, h, rotation) else null,
+                                    field = if (look.finish.active || look.hasMovieBorder) LabSpace.movie(w, h, rotation) else null,
                                     movieTick = (pts / 41_667L).toInt())
                                 check(android.opengl.EGLExt.eglPresentationTimeANDROID(current.display, target, pts * 1000L))
                                 check(eglSwapBuffers(current.display, target)) { "Video encoder unavailable" }
@@ -539,14 +539,14 @@ class LutRenderer(private val cubes: (Film) -> Cube, private val onError: (Int, 
         val previewProgram: Int
         val stillProgram: Int
         val grainTexture: Int
-        private val plates = linkedMapOf<Pair<String, Int>, Int>()
-        fun bindRebate(film: Film, aspect: Float) {
+        private val plates = linkedMapOf<PlateKey, Int>()
+        fun bindRebate(look: FilmRender, aspect: Float) {
             glActiveTexture(GL_TEXTURE3)
             try {
-                val key = film.key to (aspect * 1000).toInt()
+                val key = look.plateKey(aspect)
                 val plate = plates.getOrPut(key) {
                     if (plates.size >= 2) plates.remove(plates.keys.first())?.let { deleteTextures(it) }
-                    val bitmap = movieStrip(film, aspect)
+                    val bitmap = movieStrip(look, aspect)
                     try {
                         texture(GL_TEXTURE_2D).also {
                             android.opengl.GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0)

@@ -74,7 +74,7 @@ internal fun MovieDeck(app: MainActivity) {
                 FilmText(film.brand, color = muted, fontSize = 11.sp, maxLines = 1)
                 FilmText(film.label + "  ▾", color = brass, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            MovieFinishButton(app, movie.look ?: return, !movie.busy, app::developMovie)
+            MovieFinishButton(app, movie.look ?: return, !movie.busy, app.captureFrame(), app::developMovie)
             Spacer(Modifier.width(6.dp))
             Control("换滤镜", { choosing = true }, enabled = !movie.busy)
         }
@@ -115,10 +115,10 @@ internal fun MovieDeck(app: MainActivity) {
 
 // Separate controls for the current take/export. Do not change the photographer's still settings.
 @Composable
-internal fun MovieFinishButton(app: MainActivity, look: FilmRender, enabled: Boolean, change: (FilmRender) -> Unit) {
+internal fun MovieFinishButton(app: MainActivity, look: FilmRender, enabled: Boolean, automatic: FrameType, change: (FilmRender) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val zh = app.uiLanguage == UiLanguage.ZH
-    Control(if (zh) "冲洗" else "Lab", { open = true }, selected = look.finish.active || look.movieEdges, enabled = enabled)
+    Control(if (zh) "冲洗" else "Lab", { open = true }, selected = look.finish.active || look.hasMovieBorder, enabled = enabled)
     if (!open) return
     Dialog({ open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val host = androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
@@ -128,13 +128,19 @@ internal fun MovieFinishButton(app: MainActivity, look: FilmRender, enabled: Boo
             Column(Modifier.fillMaxWidth().fillMaxHeight(.52f).clip(shape).background(deck)
                 .padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Control(if (zh) "35mm 齿孔" else "Sprockets", {
-                        change(look.copy(movieEdges = !look.movieEdges))
-                    }, selected = look.movieEdges)
+                    FilmText(if (zh) "视频边框" else "Video frame", color = paper, fontSize = 15.sp)
                     Spacer(Modifier.weight(1f))
                     Control(if (zh) "完成" else "Done", { open = false }, selected = true)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    FramePicker(app.uiLanguage, look.manualFrame, look.movieFrame) {
+                        change(look.movieBorder(it, automatic))
+                    }
+                    if (look.movieFrame == FrameType.FILM) {
+                        EdgePicker(app.uiLanguage, look.film, look.edgeStyle) { change(look.copy(edgeStyle = it)) }
+                    } else if (look.movieFrame == FrameType.INSTANT) {
+                        PrintStockPicker(look.printStock) { change(look.copy(printStock = it)) }
+                    }
                     LabPanel(app.uiLanguage, look.finish, look.grainSeed ?: 1,
                         { change(look.copy(finish = it)) }, look.grainAmount,
                         { change(look.copy(grainAmount = it)) }, movie = true)

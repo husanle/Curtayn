@@ -89,7 +89,7 @@ class MovieExportTest {
                 .update(LabFault.LEAK, LabSetting(100, LabSide.LEFT, LabCount.SINGLE))
             val gray = LutRenderer({ Cube(2, ByteArray(24) { 90 }) }, { _, e -> throw AssertionError(e) }, {})
             try {
-                val styled = gray.exportMovie(context, source, look.copy(movieEdges = true, finish = defects), false) {}
+                val styled = gray.exportMovie(context, source, look.copy(movieFrame = FrameType.FILM, finish = defects), false) {}
                 val reader = MediaMetadataRetriever()
                 try {
                     reader.setDataSource(context, styled)
@@ -111,6 +111,27 @@ class MovieExportTest {
                 } finally {
                     reader.release()
                     context.contentResolver.delete(styled, null, null)
+                }
+                // Same stock and aspect: overrides must replace a cached dark rail and keep the gate clear.
+                for (override in listOf(
+                    look.copy(movieFrame = FrameType.FILM, edgeStyle = EdgeStyle.SLIDE),
+                    look.copy(movieFrame = FrameType.INSTANT, printStock = PrintStock.PEARL)
+                )) {
+                    val uri = gray.exportMovie(context, source, override, false) {}
+                    val check = MediaMetadataRetriever()
+                    try {
+                        check.setDataSource(context, uri)
+                        val frame = requireNotNull(check.getFrameAtTime(600000, MediaMetadataRetriever.OPTION_CLOSEST))
+                        // Sample the centre line of the perforations, within the paper's side margin.
+                        val bright = (10..309).count { Color.red(frame.getPixel(13, it)) > 175 }
+                        assertTrue("cached border ${override.movieFrame} count=$bright",
+                            if (override.movieFrame == FrameType.FILM) bright in 50..192 else bright > 230)
+                        assertTrue(Color.red(frame.getPixel(120, 160)) in 75..108)
+                        frame.recycle()
+                    } finally {
+                        check.release()
+                        context.contentResolver.delete(uri, null, null)
+                    }
                 }
             } finally { gray.close() }
             val before = readOwnAlbum(context)

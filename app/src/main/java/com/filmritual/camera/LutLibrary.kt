@@ -130,8 +130,11 @@ class LutLibrary(private val context: Context) {
             val brand = recognized?.optString("brand").takeUnless { it.isNullOrBlank() } ?: "我的导入"
             val film = Film(key, label, brand, if (medium == RecordingMedium.SD) "数码风格" else if (medium == RecordingMedium.INSTANT) "彩色即显片" else "导入胶片风格",
                 100, if (medium == RecordingMedium.FILM) "自定义" else medium.title, null, null, "用户本地导入 · $name", "", "local:$sha")
-            val preset = LutPreset(film, medium, if (medium == RecordingMedium.SD) cameraFor(label + " " + brand) else null,
-                inputBasis, needsAdapter, true, recognized?.optString("group").takeUnless { it.isNullOrBlank() } ?: label, hash = sha, inputHeader = text.take(16384), technical = category == "技术转换")
+            val group = recognized?.optString("group").takeUnless { it.isNullOrBlank() } ?: label
+            val stock = if (medium == RecordingMedium.FILM) identifyFilmStock(film, group) else null
+            val matched = if (stock == null) film else film.copy(iso = stock.iso, stockKey = stock.key)
+            val preset = LutPreset(matched, medium, if (medium == RecordingMedium.SD) cameraFor(label + " " + brand) else null,
+                inputBasis, needsAdapter, true, group, hash = sha, inputHeader = text.take(16384), technical = category == "技术转换")
             val target = File(directory, "$key.clut")
             val temp = File(directory, "$key.pending")
             try {
@@ -248,7 +251,7 @@ class LutLibrary(private val context: Context) {
         val defaults = j.optJSONArray("defaultFor")?.let { array ->
             (0 until array.length()).mapNotNull { n -> DigitalCamera.entries.firstOrNull { it.name == array.optString(n) } }.toSet()
         }.orEmpty()
-        return LutPreset(if (stock == null) film else film.copy(iso = stock.iso), medium, camera,
+        return LutPreset(if (stock == null) film else film.copy(iso = stock.iso, stockKey = stock.key), medium, camera,
             basis.description, technical || basis.needsAdapter, user,
             j.optString("group", film.label), j.optString("asset").ifBlank { null }, j.optString("hash"),
             j.optString("curator"), j.optString("variant"), cameras,

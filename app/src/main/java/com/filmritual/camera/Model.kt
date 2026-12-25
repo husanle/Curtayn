@@ -18,7 +18,8 @@ data class Film(
     val source: String,
     val upstream: String?,
     val look: FilmLook? = null,
-    val productCode: String? = null
+    val productCode: String? = null,
+    val stockKey: String? = null
 ) {
     val badge get() = when {
         upstream?.startsWith("spectral-film-lut/") == true -> "开源光谱模拟"
@@ -83,7 +84,8 @@ data class Grain(val strength: Float, val size: Float, val clump: Float = .28f, 
 data class FilmRender(val film: Film, val iso: Int, val strength: Float = 1f, val grainAmount: Float = 1f,
     val instantFrame: Boolean = false, val instantFormat: InstantFormat = InstantFormat.POLAROID, val instantRotation: Int = 0,
     val grainSeed: Int? = null, val printStock: PrintStock = PrintStock.PEARL,
-    val finish: LabFinish = LabFinish(), val movieEdges: Boolean = false) {
+    val finish: LabFinish = LabFinish(), val movieFrame: FrameType = FrameType.NONE,
+    val followMedium: Boolean = true, val edgeStyle: EdgeStyle = EdgeStyle.AUTO) {
     val grain = Grain.at(iso, film.monochrome).let { base ->
         val profile=GrainProfile.forFilm(film)
         base.copy(strength=base.strength*profile.density*grainAmount.coerceIn(0f,2f),size=base.size*profile.radius,

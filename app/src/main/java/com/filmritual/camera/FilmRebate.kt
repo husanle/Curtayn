@@ -73,6 +73,9 @@ private val stocks = mapOf(
     "vision3-500t" to FilmRebate("KODAK 5219", "EJ 5219", cinema),
     "vision2-250d" to FilmRebate("KODAK 5205", "EQ 5205", cinema),
     "fuji-8552" to FilmRebate("FUJIFILM 8552", "8552", cinema),
+    "fuji-superia-100" to FilmRebate("FUJICOLOR SUPERIA 100", "SUPERIA 100", negative),
+    "kodak-e200" to FilmRebate("KODAK EKTACHROME E200", "E200", slide),
+    "kodak-2383" to FilmRebate("KODAK 2383", "2383", cinema),
     "lomo-color-92" to FilmRebate("LOMOGRAPHY LOMOCHROME COLOR 92", "COLOR 92", negative)
 )
 
@@ -84,22 +87,43 @@ private val aliases = mapOf(
     "gold200" to "kodak-gold-200", "ektar100" to "ektar-100", "trix400" to "kodak-trix-400-shell",
     "400tx" to "kodak-trix-400-shell", "provia100f" to "fuji-provia-100f", "velvia100" to "fuji-velvia-100",
     "velvia50" to "fuji-velvia-50", "hp5" to "ilford-hp5-plus", "fp4" to "ilford-fp4-plus",
-    "pro400l" to "fuji-pro400l", "superia200" to "fuji-superia-200", "c200" to "fuji-c200"
+    "pro400l" to "fuji-pro400l", "superia200" to "fuji-superia-200", "c200" to "fuji-c200",
+    "pr400l" to "fuji-pro400l", "tx400" to "kodak-trix-400-shell", "pt400" to "kodak-portra-400",
+    "pt160" to "kodak-portra-160", "pt800" to "kodak-portra-800", "u400" to "kodak-ultramax-400",
+    "xt400" to "fuji-xtra-400", "c100" to "fuji-fujicolor-100-box", "superia100" to "fuji-superia-100",
+    "ek100l" to "kodak-e100-2018-box", "e100" to "kodak-e100-2018-box", "e200" to "kodak-e200",
+    "ektachromee200" to "kodak-e200", "ektachrome" to "kodak-e100-2018-box",
+    "2383" to "kodak-2383", "lomo92" to "lomo-color-92", "acros100" to "fuji-neopan-acros-100",
+    "ultramax400" to "kodak-ultramax-400", "xtra400" to "fuji-xtra-400", "trix" to "kodak-trix-400-shell",
+    "kd5219" to "vision3-500t", "kd5207" to "vision3-250d",
+    "kodachrome" to "kodachrome-64", "kodachrome200" to "kodachrome-200",
+    "vision2250d" to "vision2-250d", "xjdtoc200" to "fuji-c200"
 )
 private val separators = Regex("[^a-z0-9]")
+private val variantSuffix = Regex("""(?:\s+[+-]\d+|\+\d+)(?:\s.*)?$""")
+private val prefixes = Regex("^(?:[0-9]+[._ -]+)?(?:vlog|kodak|fujifilm|fujicolor|fujichrome|ilford|vision[23]|fuji|film|lut|std)[._ -]*")
+private val stockAliases = buildMap {
+    putAll(aliases)
+    for ((id, stock) in stocks) {
+        val token = stock.name.substringAfter(' ').lowercase(Locale.ROOT).replace(separators, "")
+        if (token.length >= 5 && token.any(Char::isLetter)) putIfAbsent(token, id)
+        put(stock.name.lowercase(Locale.ROOT).replace(separators, ""), id)
+    }
+}.entries.sortedByDescending { it.key.length }
 
 internal fun Film.rebate(): FilmRebate? {
     stocks[key]?.let { return it }
     if (type.contains("数码") || type.contains("即显")) return null
     if (key == "kodak-5207-open") return stocks["vision3-250d"]
     if (key == "kodak-5219-open") return stocks["vision3-500t"]
-    if (key.startsWith("bundle-") || key.startsWith("duo-")) {
-        val known = identifyFilmStock(this)
-        if (known != null) stocks[known.key]?.let { return it }
+    stockKey?.let { stocks[it] }?.let { return it }
+    val name = label.lowercase(Locale.ROOT).trim().replace(variantSuffix, "")
+    val compact = name.replace(separators, "")
+    val stripped = name.replaceFirst(prefixes, "").replaceFirst(prefixes, "").replace(separators, "")
+    for (token in listOf(compact, stripped)) {
+        stockAliases.firstOrNull { (prefix, _) ->
+            token.startsWith(prefix) && token.getOrNull(prefix.length)?.isDigit() != true
+        }?.let { return stocks[it.value] }
     }
-    val token = label.lowercase(Locale.ROOT).replace(separators, "")
-        .removePrefix("kodak").removePrefix("fujifilm").removePrefix("ilford").removePrefix("vision3")
-    return aliases.entries.firstOrNull { (prefix, _) ->
-        token.startsWith(prefix) && token.getOrNull(prefix.length)?.isDigit() != true
-    }?.let { stocks[it.value] }
+    return null
 }
