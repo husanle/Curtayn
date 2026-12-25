@@ -144,7 +144,7 @@ internal fun MovieLab(app: MainActivity, uri: Uri, close: () -> Unit, done: (Uri
     DisposableEffect(session) { onDispose { session.close() } }
     val scope = rememberCoroutineScope()
     val base = remember { (app.movie.look ?: app.currentRender()).copy(instantFrame = false, grainSeed = session.frameSeed(0)) }
-    var style by remember { mutableStateOf(base.copy(movieEdges = app.movie.look?.movieEdges ?: app.filmEdges)) }
+    var style by remember { mutableStateOf(base) }
     val choices = remember { app.importLooks() }
     var film by remember { mutableStateOf(base.film) }
     var strength by remember { mutableFloatStateOf(base.strength) }
@@ -162,7 +162,9 @@ internal fun MovieLab(app: MainActivity, uri: Uri, close: () -> Unit, done: (Uri
     var canceling by remember { mutableStateOf(false) }
     val running = export != null
     val hasAudio = movieAudioSupported(info?.audioMime)
-    val look = style.copy(film = film, strength = strength, iso = if (film == base.film) base.iso else film.iso)
+    val automatic = if (film == base.film) app.captureFrame() else app.importFrame(film)
+    val look = style.movieBorder(style.manualFrame, automatic)
+        .copy(film = film, strength = strength, iso = if (film == base.film) base.iso else film.iso)
     LaunchedEffect(uri) {
         try {
             info = withContext(Dispatchers.IO) { inspectMovie(app, uri) }
@@ -192,8 +194,8 @@ internal fun MovieLab(app: MainActivity, uri: Uri, close: () -> Unit, done: (Uri
         val input = frame ?: return@LaunchedEffect
         delay(100)
         try {
-            val image = session.preview(input.first, ImportStyle(look.copy(movieEdges = false), false), 0)
-            preview = if (look.movieEdges) withContext(Dispatchers.Default) { image.withMovieStrip(look.film) } else image
+            val image = session.preview(input.first, ImportStyle(look.copy(movieFrame = FrameType.NONE), false), 0)
+            preview = if (look.hasMovieBorder) withContext(Dispatchers.Default) { image.withMovieStrip(look) } else image
             error = null
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { preview = null; error = "无法读取视频，请尝试本地 MP4 文件" }
@@ -240,7 +242,7 @@ internal fun MovieLab(app: MainActivity, uri: Uri, close: () -> Unit, done: (Uri
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilmText(film.label + "  ▾", Modifier.weight(1f).clickable { choosing = true }, color = brass,
                             fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        MovieFinishButton(app, look, true) { style = it; compare = false }
+                        MovieFinishButton(app, look, true, automatic) { style = it; compare = false }
                         Control("原图", { compare = !compare }, selected = compare)
                         Control("换滤镜", { choosing = true })
                     }

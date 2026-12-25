@@ -122,6 +122,8 @@ class MainActivity : ComponentActivity() {
         private set
     var hapticStrength by mutableStateOf(.84f)
         private set
+    var edgeStyle by mutableStateOf(EdgeStyle.AUTO)
+        private set
     var filmEdges by mutableStateOf(false)
         private set
     private var audioState by mutableStateOf(true)
@@ -225,6 +227,7 @@ class MainActivity : ComponentActivity() {
         haptics = preferences.getBoolean("haptics", true)
         hapticStrength = preferences.getFloat("hapticStrength", .84f).coerceIn(.35f, 1f)
         filmEdges = preferences.getBoolean("filmEdges", false)
+        edgeStyle = enumOr(preferences.getString("edgeStyle", null), EdgeStyle.AUTO)
         cubeStrength = preferences.getFloat("cubeStrength", 1f).coerceIn(0f, 1f)
         cubeGrain = preferences.getFloat("cubeGrain", 0f).coerceIn(0f, 1f)
         lab = LabFinish.decode(preferences.getString("labFinish", null))
@@ -505,7 +508,19 @@ class MainActivity : ComponentActivity() {
     fun toggleFilmEdges(value: Boolean) {
         filmEdges = value
         preferences.edit().putBoolean("filmEdges", value).apply()
-        movie.look?.let { developMovie(it.copy(movieEdges = value)) }
+        movie.look?.takeIf { it.followMedium }?.let { developMovie(it.movieBorder(null, captureFrame())) }
+    }
+
+    fun chooseEdgeStyle(value: EdgeStyle) {
+        edgeStyle = value
+        preferences.edit().putString("edgeStyle", value.name).apply()
+        movie.look?.let { developMovie(it.copy(edgeStyle = value)) }
+    }
+
+    internal fun captureFrame(): FrameType = importFrame(roll.film)
+
+    internal fun importFrame(film: Film): FrameType {
+        return automaticFrame(filmEdges, film.type.contains("即显"), film.type.contains("数码"))
     }
     fun toggleHaptic(value: Boolean) { haptics = value; preferences.edit().putBoolean("haptics", value).apply() }
     fun toggleMotion(value: Boolean) {
@@ -529,7 +544,7 @@ class MainActivity : ComponentActivity() {
         val selected = picker ?: roll.film
         val look = FilmRender(selected, if (selected == roll.film) filmIso else selected.iso,
             if (selected.isCustomCube) cubeStrength else 1f, if (selected.isCustomCube) cubeGrain else filmGrainAmount)
-        return look.copy(finish = lab, grainSeed = frameSeed)
+        return look.copy(finish = lab, grainSeed = frameSeed, edgeStyle = edgeStyle, instantFrame = selected.type.contains("即显"))
     }
     internal fun importRenderer() = LutRenderer(cubeLibrary::cube, { _, _ -> }, {})
     internal fun importLooks(): List<Film> = lookArrangement.sort(
@@ -658,7 +673,7 @@ class MainActivity : ComponentActivity() {
         val useHaptics = haptics
         val useAudio = audio
         notice = null
-        val edge = if (filmEdges) FilmEdge(roll.film, roll.frames + 1) else null
+        val edge = if (captureFrame() == FrameType.FILM) FilmEdge(roll.film, roll.frames + 1, edgeStyle) else null
         val imprint = imprintStyle.takeIf { it != ImprintStyle.OFF }?.let { DateImprint(it, imprintTime, Instant.now(), ZoneId.systemDefault(), imprintBrightness, imprintOffsetX, imprintOffsetY) }
         val render = currentRender()
         val accepted = pipeline?.shoot(render, edge, imprint, {

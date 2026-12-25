@@ -49,8 +49,8 @@ internal class MovieCapture(private val app: MainActivity) {
     fun mode(value: Boolean, pipeline: CameraPipeline?) {
         if (busy || pipeline == null || value == enabled) return
         enabled = value
-        look = if (value) app.currentRender().copy(instantFrame = false,
-            movieEdges = app.filmEdges, grainSeed = LabFinish.freshSeed()) else null
+        look = if (value) app.currentRender().movieBorder(null, app.captureFrame())
+            .copy(grainSeed = LabFinish.freshSeed()) else null
         pipeline.setFilm(look ?: app.currentRender())
         pipeline.setMovieMode(value)
     }

@@ -588,8 +588,12 @@ private fun SettingsDialog(app: MainActivity, dismiss: () -> Unit) {
                         DevelopControls(app)
                         FilmGrainSettings(app)
                         Toggle("35mm 胶片齿孔", app.filmEdges, app::toggleFilmEdges)
-                        FilmText("边码按胶卷型号匹配，未识别时使用 KODAK PORTRA 400。",
-                            color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+                        if (app.filmEdges) {
+                            EdgePicker(app.uiLanguage, app.roll.film, app.edgeStyle, app::chooseEdgeStyle)
+                            FilmText(if (app.uiLanguage == UiLanguage.ZH) "即显片自动使用相纸。" else
+                                "Instant film uses paper.",
+                                color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+                        }
                         ImprintSettings(app)
                         HorizontalDivider(color = line)
                         Toggle("兼容镜头切换", app.compatibleZoom, app::toggleCompatibleZoom)

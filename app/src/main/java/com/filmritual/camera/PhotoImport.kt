@@ -20,7 +20,7 @@ internal const val MAX_IMPORT = 12
 
 internal data class ImportStyle(val look: FilmRender, val perforated: Boolean) {
     init { require(!perforated || !look.instantFrame) }
-    fun edge(index: Int) = if (perforated) FilmEdge(look.film, index + 1) else null
+    fun edge(index: Int) = if (perforated) FilmEdge(look.film, index + 1, look.edgeStyle) else null
 }
 
 internal data class BatchResult(val saved: List<SavedFrame>, val failed: List<Int>, val stopped: Boolean)
